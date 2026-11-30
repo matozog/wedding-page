@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, type UseFormReturn } from 'react-hook-form'
 import {
   fromInviterValue,
@@ -11,6 +11,8 @@ import {
   type GuestGroupInput,
   type GuestInput,
 } from '@/types/guest'
+import { getErrorCode } from '@/lib/eventApi'
+import { STALE_GUEST_CODE } from '@/lib/guestsApi'
 
 export const NEW_GROUP_VALUE = '__new__'
 
@@ -134,8 +136,13 @@ export function useGuestForm({ guest, defaultGroupId, groups, onDirtyChange }: U
 
 export type GuestSaveHandlers = {
   onCreateGroup: (input: GuestGroupInput) => Promise<GuestGroup>
-  onSave: (input: GuestInput) => Promise<void>
+  // expectedVersion - details_updated_at gościa z chwili otwarcia edycji
+  // (null = nowy gość).
+  onSave: (input: GuestInput, expectedVersion: string | null) => Promise<void>
 }
+
+const STALE_GUEST_MESSAGE =
+  'Ktoś zmienił tego gościa w międzyczasie (albo go usunął) i Twoje zmiany nie zostały zapisane. Lista jest już odświeżona - anuluj edycję i otwórz ją ponownie.'
 
 // Zapis z formularza: najpierw ewentualna nowa grupa, potem gość. Gdy
 // grupa powstała, a gość nie - formularz wskazuje już tę grupę, więc
@@ -143,7 +150,8 @@ export type GuestSaveHandlers = {
 export const submitGuestForm = async (
   form: UseFormReturn<GuestFormValues>,
   values: GuestFormValues,
-  { onCreateGroup, onSave }: GuestSaveHandlers
+  { onCreateGroup, onSave }: GuestSaveHandlers,
+  expectedVersion: string | null
 ) => {
   const { guest, newGroup } = toSubmit(values)
   let groupId = guest.group_id
@@ -156,26 +164,38 @@ export const submitGuestForm = async (
       form.setValue('new_group_name', '')
     }
 
-    await onSave({ ...guest, group_id: groupId })
+    await onSave({ ...guest, group_id: groupId }, expectedVersion)
   } catch (err) {
     console.error(err)
     form.setError('root', {
-      message: newGroup && groupId ? 'Grupa została utworzona, ale nie udało się zapisać gościa.' : 'Nie udało się zapisać gościa.',
+      message:
+        getErrorCode(err) === STALE_GUEST_CODE
+          ? STALE_GUEST_MESSAGE
+          : newGroup && groupId
+            ? 'Grupa została utworzona, ale nie udało się zapisać gościa.'
+            : 'Nie udało się zapisać gościa.',
     })
   }
 }
 
 // Obsługa wysłania z blokadą podwójnego zapisu (isSubmitting z RHF
 // aktualizuje się dopiero po renderze, a Enter można wcisnąć dwa razy).
-export function useGuestSubmit(form: UseFormReturn<GuestFormValues>, handlers: GuestSaveHandlers) {
+// guest - edytowany gość; jego wersja jest zapamiętywana przy otwarciu
+// edycji (odświeżenie listy w trakcie edycji jej nie podmienia).
+export function useGuestSubmit(
+  form: UseFormReturn<GuestFormValues>,
+  handlers: GuestSaveHandlers,
+  guest: Guest | null
+) {
   const busyRef = useRef(false)
+  const [expectedVersion] = useState(() => guest?.details_updated_at ?? null)
 
   return form.handleSubmit(async (values) => {
     if (busyRef.current) return
     busyRef.current = true
 
     try {
-      await submitGuestForm(form, values, handlers)
+      await submitGuestForm(form, values, handlers, expectedVersion)
     } finally {
       busyRef.current = false
     }

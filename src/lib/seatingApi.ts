@@ -40,6 +40,7 @@ export const fetchSeatingPlan = async (eventId: string): Promise<SeatingPlan | n
 
   return {
     is_published: raw.is_published,
+    layout_version: num(raw.layout_version),
     room: { width: num(raw.room.width), height: num(raw.room.height) },
     tables: raw.tables.map((table) => ({
       ...table,
@@ -87,10 +88,14 @@ export type SaveLayoutResult = {
 
 // Cały układ w jednej transakcji. dryRun - nic nie zmienia, zwraca osoby,
 // które straciłyby miejsce (usunięte stoły, miejsca ponad nową liczbą).
+// expectedVersion - layout_version wczytanego planu; gdy ktoś zapisał układ
+// w międzyczasie, baza odrzuca zapis (PT409). null - bez sprawdzania
+// (świadome nadpisanie).
 export const saveSeatingLayout = async (
   eventId: string,
   layout: { room: SeatingRoom; tables: LayoutTableInput[]; landmarks: LayoutLandmarkInput[] },
-  dryRun: boolean
+  dryRun: boolean,
+  expectedVersion: number | null
 ): Promise<SaveLayoutResult> => {
   const { data, error } = await supabase.rpc('save_seating_layout', {
     p_event_id: eventId,
@@ -98,6 +103,7 @@ export const saveSeatingLayout = async (
     p_tables: layout.tables as unknown as Json,
     p_landmarks: layout.landmarks as unknown as Json,
     p_dry_run: dryRun,
+    p_expected_version: expectedVersion ?? undefined,
   })
 
   if (error) {

@@ -9,14 +9,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
+import { getErrorCode } from '@/lib/eventApi'
 import { fetchGuestList, importGuests } from '@/lib/guestsApi'
-import { GuestFileError, planGuestImport, type GuestImportPlan } from '@/lib/guestSpreadsheet'
+import { GuestFileError, importPayload, planGuestImport, type GuestImportPlan } from '@/lib/guestSpreadsheet'
 import { readGuestFile } from '@/lib/guestXlsx'
 import { countPl } from '@/lib/plural'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 const SHOWN_ERRORS = 50
+const SHOWN_CHANGED = 10
+
+const dateTimeFormat = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })
 
 type GuestImportDialogProps = {
   open: boolean
@@ -37,11 +42,14 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
   const [step, setStep] = useState<Step>({ kind: 'pick' })
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // Goście zmienieni w aplikacji po eksporcie pliku: domyślnie pomijani.
+  const [overwriteChanged, setOverwriteChanged] = useState(false)
   const busyRef = useRef(false)
 
   const reset = () => {
     setStep({ kind: 'pick' })
     setError(null)
+    setOverwriteChanged(false)
     if (inputRef.current) inputRef.current.value = ''
   }
 
@@ -67,6 +75,7 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
       // Porównujemy z aktualnym stanem bazy, nie z listą wczytaną wcześniej.
       const [sheets, current] = await Promise.all([readGuestFile(file), fetchGuestList(eventId)])
       const plan = planGuestImport(sheets, { eventId, guests: current.guests, groups: current.groups })
+      setOverwriteChanged(false)
       setStep({ kind: 'preview', fileName: file.name, plan })
     } catch (err) {
       console.error('Guest import read error:', err)
@@ -82,7 +91,10 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
   }
 
   const plan = step.kind === 'preview' ? step.plan : null
-  const changes = plan ? plan.created + plan.updated : 0
+  const changedSinceExport = plan?.changedSinceExport ?? []
+  const skipped = overwriteChanged ? 0 : changedSinceExport.length
+  const updated = plan ? plan.updated - skipped : 0
+  const changes = plan ? plan.created + updated : 0
   const canImport = plan !== null && plan.errors.length === 0 && changes > 0
 
   const handleImport = async () => {
@@ -92,13 +104,17 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
     setError(null)
 
     try {
-      await importGuests(eventId, plan.payload)
+      await importGuests(eventId, importPayload(plan, overwriteChanged))
       await onImported()
       reset()
       onOpenChange(false)
     } catch (err) {
       console.error('Guest import error:', err)
-      setError('Import nie powiódł się, lista gości nie została zmieniona. Spróbuj ponownie.')
+      setError(
+        getErrorCode(err) === 'PT409'
+          ? 'Ktoś zmienił listę gości w trakcie importu. Nic nie zostało zapisane - wczytaj plik ponownie, żeby zobaczyć aktualne różnice.'
+          : 'Import nie powiódł się, lista gości nie została zmieniona. Spróbuj ponownie.'
+      )
     } finally {
       busyRef.current = false
       setSaving(false)
@@ -158,12 +174,49 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
                   <span className="block text-xl font-semibold">{plan.created}</span> nowych
                 </li>
                 <li className="rounded-md border px-2 py-2">
-                  <span className="block text-xl font-semibold">{plan.updated}</span> zmienionych
+                  <span className="block text-xl font-semibold">{updated}</span> zmienionych
                 </li>
                 <li className="rounded-md border px-2 py-2">
                   <span className="block text-xl font-semibold">{plan.unchanged}</span> bez zmian
                 </li>
               </ul>
+
+              {skipped > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Pominiętych: {skipped} (zmienieni w aplikacji po eksporcie).
+                </p>
+              )}
+
+              {changedSinceExport.length > 0 && plan.exportedAt && (
+                <div className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p className="flex gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {countPl(changedSinceExport.length, 'gościa', 'gości', 'gości')} zmieniono w aplikacji po
+                      eksporcie pliku ({dateTimeFormat.format(plan.exportedAt)}). Import przywróciłby ich dane z
+                      pliku i cofnął te zmiany.
+                    </span>
+                  </p>
+                  <ul className="ml-6 list-disc">
+                    {changedSinceExport.slice(0, SHOWN_CHANGED).map((item) => (
+                      <li key={item.key}>
+                        {item.name} <span className="text-amber-800/80">(wiersz {item.row})</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {changedSinceExport.length > SHOWN_CHANGED && (
+                    <p className="ml-6 text-xs">…i {changedSinceExport.length - SHOWN_CHANGED} więcej.</p>
+                  )}
+                  <label className="flex items-center gap-2">
+                    <Checkbox
+                      checked={overwriteChanged}
+                      disabled={saving}
+                      onChange={(event) => setOverwriteChanged(event.target.checked)}
+                    />
+                    Nadpisz także tych gości danymi z pliku
+                  </label>
+                </div>
+              )}
 
               {plan.newGroups.length > 0 && (
                 <p className="text-sm">

@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Loader2, Maximize, RefreshCw, Save, Undo2, UserMinus, UserPen } from 'lucide-react'
+import { AlertTriangle, Eye, EyeOff, Loader2, Maximize, RefreshCw, Save, Undo2, UserMinus, UserPen } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AttendanceBadge } from '@/components/guests/AttendanceBadge'
 import { GuestEditSheet } from '@/components/guests/GuestEditSheet'
@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { isNewId, useSeatingEditor } from '@/hooks/useSeatingEditor'
 import { useThemeColors } from '@/hooks/useThemeColors'
+import { getErrorCode } from '@/lib/eventApi'
 import { ATTENDANCE_COLORS, NEUTRAL_SEAT_COLOR, paletteColor } from '@/lib/seatingColors'
 import type { UnseatedGuest } from '@/lib/seatingApi'
 import { countPl } from '@/lib/plural'
@@ -88,6 +89,10 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
   const [actionError, setActionError] = useState<string | null>(null)
   const [pendingUnseat, setPendingUnseat] = useState<UnseatedGuest[] | null>(null)
   const [publishing, setPublishing] = useState(false)
+  // Ktoś zapisał układ po jego wczytaniu - zapis odrzucony (PT409). Wybór:
+  // wczytać aktualny plan albo nadpisać (overwrite przy kolejnym zapisie).
+  const [layoutConflict, setLayoutConflict] = useState(false)
+  const [overwrite, setOverwrite] = useState(false)
   // Informacja po zmianie miejsc (np. ktoś trafił do nieusadzonych).
   const [notice, setNotice] = useState<string | null>(null)
   // Link kliknięty przy niezapisanym układzie - czeka na potwierdzenie.
@@ -247,15 +252,40 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
     handleSelect(editor.addLandmark(preset.label, preset.width, preset.height))
   }
 
-  const commitSave = async () => {
-    const result = await editor.saveLayout(false)
-    if (selectedId && result.idMap.has(selectedId)) {
-      setSelectedId(result.idMap.get(selectedId) ?? null)
-    }
+  const showConflict = () => {
     setPendingUnseat(null)
+    setOverwrite(false)
+    setLayoutConflict(true)
   }
 
-  const handleSave = async () => {
+  const commitSave = async (force = overwrite) => {
+    try {
+      const result = await editor.saveLayout(false, force)
+      if (selectedId && result.idMap.has(selectedId)) {
+        setSelectedId(result.idMap.get(selectedId) ?? null)
+      }
+      setPendingUnseat(null)
+      setOverwrite(false)
+      setLayoutConflict(false)
+    } catch (err) {
+      if (getErrorCode(err) === 'PT409') {
+        showConflict()
+        return
+      }
+      throw err
+    }
+  }
+
+  const loadCurrentLayout = async () => {
+    setLayoutConflict(false)
+    setOverwrite(false)
+    setSelectedId(null)
+    setSelectedSeat(null)
+    await editor.reload()
+  }
+
+  // force - zapis mimo zmian innej osoby (po konflikcie).
+  const handleSave = async (force = false) => {
     const names = draft.tables.map((table) => table.name.trim())
     if (names.some((name) => !name)) {
       setActionError('Każdy stół musi mieć nazwę.')
@@ -268,16 +298,19 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
 
     setSaving(true)
     setActionError(null)
+    setLayoutConflict(false)
+    setOverwrite(force)
     try {
-      const dry = await editor.saveLayout(true)
+      const dry = await editor.saveLayout(true, force)
       if (dry.unseated.length > 0) {
         setPendingUnseat(dry.unseated)
         return
       }
-      await commitSave()
+      await commitSave(force)
     } catch (err) {
       console.error(err)
-      setActionError('Nie udało się zapisać układu.')
+      if (getErrorCode(err) === 'PT409') showConflict()
+      else setActionError('Nie udało się zapisać układu.')
     } finally {
       setSaving(false)
     }
@@ -437,11 +470,14 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
                   <option value="inviter">Kolor: od kogo</option>
                 </NativeSelect>
                 {dirty && <span className="text-xs text-amber-700">Niezapisane zmiany</span>}
-                <Button type="button" size="sm" variant="ghost" disabled={!dirty || saving} onClick={editor.discard}>
+                <Button type="button" size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => {
+                    editor.discard()
+                    setLayoutConflict(false)
+                  }}>
                   <Undo2 className="size-4" />
                   Odrzuć
                 </Button>
-                <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave()}>
+                <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave(overwrite)}>
                   {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                   Zapisz układ
                 </Button>
@@ -449,6 +485,30 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
             </div>
 
             {actionError && <ErrorMessage message={actionError} />}
+            {layoutConflict && (
+              <div
+                role="alert"
+                className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:flex-row sm:items-center"
+              >
+                <p className="flex flex-1 gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Ktoś zapisał plan sali po tym, jak go wczytano. Twoje zmiany nie zostały zapisane. Wczytaj
+                    aktualny plan (Twoje niezapisane zmiany przepadną) albo nadpisz zmiany drugiej osoby swoją wersją.
+                  </span>
+                </p>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void loadCurrentLayout()}>
+                    <RefreshCw className="size-4" />
+                    Wczytaj aktualny
+                  </Button>
+                  <Button type="button" size="sm" variant="destructive" disabled={saving} onClick={() => void handleSave(true)}>
+                    <Save className="size-4" />
+                    Nadpisz
+                  </Button>
+                </div>
+              </div>
+            )}
             <p className="text-sm text-foreground empty:hidden" aria-live="polite">
               {notice}
             </p>
@@ -589,8 +649,8 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
             guestDirtyRef.current = value
           }}
           onCreateGroup={editor.createGroup}
-          onSave={async (input) => {
-            await editor.saveGuest(editedGuest.id, input)
+          onSave={async (input, expectedVersion) => {
+            await editor.saveGuest(editedGuest.id, input, expectedVersion)
             guestDirtyRef.current = false
             setEditedGuestId(null)
           }}
@@ -633,8 +693,12 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
         description={`${countPl(pendingUnseat?.length ?? 0, 'osoba straci', 'osoby stracą', 'osób straci')} miejsce (usunięty stół albo mniej miejsc) i trafi do nieusadzonych.`}
         confirmLabel="Zapisz i przenieś"
         errorMessage="Nie udało się zapisać układu."
-        onOpenChange={(open) => !open && setPendingUnseat(null)}
-        onConfirm={commitSave}
+        onOpenChange={(open) => {
+          if (open) return
+          setPendingUnseat(null)
+          setOverwrite(false)
+        }}
+        onConfirm={() => commitSave()}
       >
         <ul className="mt-3 max-h-60 list-disc overflow-y-auto pl-5 text-sm">
           {pendingUnseat?.map((item) => (

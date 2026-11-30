@@ -51,6 +51,9 @@ export type SeatAssignment = {
 // get_seating_plan - widok gościa (tylko imiona) i podgląd organizatora.
 export type SeatingPlan = {
   is_published: boolean
+  // Rośnie przy każdym zapisie układu / przywróceniu kopii (nie przy
+  // publikacji) - zapis ze starszej wersji baza odrzuca (PT409).
+  layout_version: number
   room: SeatingRoom
   tables: SeatingTable[]
   landmarks: SeatingLandmark[]

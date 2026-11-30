@@ -43,7 +43,7 @@ export function GuestEditSheet({
   const inviters = useInviterOptions()
   const guestId = guest?.id ?? null
   const form = useGuestForm({ guest, defaultGroupId, groups, onDirtyChange })
-  const submit = useGuestSubmit(form, { onCreateGroup, onSave })
+  const submit = useGuestSubmit(form, { onCreateGroup, onSave }, guest)
   const { isSubmitting, errors } = form.formState
   const groupId = form.watch('group_id')
   const groupAddress = groups.find((group) => group.id === groupId)?.address ?? null

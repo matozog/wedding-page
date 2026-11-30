@@ -716,6 +716,7 @@ export type Database = {
           age_group: Database["public"]["Enums"]["guest_age_group"];
           attendance: Database["public"]["Enums"]["attendance_likelihood"];
           created_at: string;
+          details_updated_at: string;
           diet: string | null;
           email: string | null;
           event_id: string;
@@ -742,6 +743,7 @@ export type Database = {
           age_group?: Database["public"]["Enums"]["guest_age_group"];
           attendance?: Database["public"]["Enums"]["attendance_likelihood"];
           created_at?: string;
+          details_updated_at?: string;
           diet?: string | null;
           email?: string | null;
           event_id: string;
@@ -767,6 +769,7 @@ export type Database = {
           age_group?: Database["public"]["Enums"]["guest_age_group"];
           attendance?: Database["public"]["Enums"]["attendance_likelihood"];
           created_at?: string;
+          details_updated_at?: string;
           diet?: string | null;
           email?: string | null;
           event_id?: string;
@@ -984,6 +987,7 @@ export type Database = {
           event_id: string;
           height: number;
           is_published: boolean;
+          layout_version: number;
           updated_at: string;
           width: number;
         };
@@ -993,6 +997,7 @@ export type Database = {
           event_id: string;
           height?: number;
           is_published?: boolean;
+          layout_version?: number;
           updated_at?: string;
           width?: number;
         };
@@ -1001,6 +1006,7 @@ export type Database = {
           event_id?: string;
           height?: number;
           is_published?: boolean;
+          layout_version?: number;
           updated_at?: string;
           width?: number;
         };
@@ -1250,6 +1256,7 @@ export type Database = {
         Args: {
           p_dry_run?: boolean;
           p_event_id: string;
+          p_expected_version?: number;
           p_landmarks: Json;
           p_room: Json;
           p_tables: Json;

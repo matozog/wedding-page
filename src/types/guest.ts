@@ -26,6 +26,7 @@ export type Guest = Pick<
   | 'needs_transport'
   | 'notes'
   | 'created_at'
+  | 'details_updated_at'
 >
 
 export type GuestGroup = Pick<
@@ -34,11 +35,13 @@ export type GuestGroup = Pick<
 >
 
 // Pola edytowane w panelu (event_id dokłada warstwa API).
-export type GuestInput = Omit<Guest, 'id' | 'created_at'>
+// details_updated_at - wersja rekordu do wykrywania równoległych zmian (zmienia
+// ją tylko baza, gdy zmienia się któreś pole z formularza; usadzenie nie).
+export type GuestInput = Omit<Guest, 'id' | 'created_at' | 'details_updated_at'>
 export type GuestGroupInput = Omit<GuestGroup, 'id' | 'created_at'>
 
 export const GUEST_SELECT_FIELDS =
-  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, needs_accommodation, needs_transport, notes, created_at' as const
+  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, needs_accommodation, needs_transport, notes, created_at, details_updated_at' as const
 export const GUEST_GROUP_SELECT_FIELDS =
   'id, name, address, default_inviter_id, default_invited_jointly, created_at' as const
 

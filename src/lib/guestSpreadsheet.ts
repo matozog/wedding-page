@@ -159,6 +159,9 @@ export type ImportGuestPayload = {
   needs_accommodation: boolean
   needs_transport: boolean
   notes: string | null
+  // Aktualizacja: wersja gościa z chwili podglądu - zmiana w międzyczasie
+  // wycofuje cały import (PT409).
+  expected_details_updated_at?: string
 }
 
 export type ImportRowError = { row: number; message: string }
@@ -172,8 +175,22 @@ export type GuestImportPlan = {
   updated: number
   unchanged: number
   newGroups: string[]
+  // Data eksportu z arkusza informacji (null - brak, np. szablon / własny plik).
+  exportedAt: Date | null
+  // Zmienione wiersze, których gości ktoś zmienił w aplikacji po eksporcie
+  // pliku - import cofnąłby te zmiany. Wliczone w updated.
+  changedSinceExport: ChangedSinceExport[]
   // Do RPC import_guests - tylko nowe i zmienione wiersze.
   payload: { groups: ImportGroupPayload[]; guests: ImportGuestPayload[] }
+}
+
+export type ChangedSinceExport = { row: number; key: string; name: string; changedAt: string }
+
+// Payload bez gości zmienionych po eksporcie (domyślny wybór w podglądzie).
+export const importPayload = (plan: GuestImportPlan, overwriteChanged: boolean) => {
+  if (overwriteChanged || plan.changedSinceExport.length === 0) return plan.payload
+  const skipped = new Set(plan.changedSinceExport.map((item) => item.key))
+  return { ...plan.payload, guests: plan.payload.guests.filter((guest) => !skipped.has(guest.key)) }
 }
 
 export type ParsedSheets = { name: string; rows: CellValue[][] }[]
@@ -226,7 +243,19 @@ const readInfo = (sheets: ParsedSheets) => {
     version: Number(values.get('wersja')),
     eventId: cellText(values.get('id wydarzenia') ?? null),
     eventName: cellText(values.get('wydarzenie') ?? null) || null,
+    exportedAt: cellDate(values.get('data eksportu') ?? null),
   }
+}
+
+// Data z komórki: Date albo liczba seryjna Excela (dni od 1899-12-30, UTC).
+const cellDate = (value: CellValue | null): Date | null => {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === 'number'
+        ? new Date(Math.round((value - 25569) * 86400000))
+        : null
+  return date && !Number.isNaN(date.getTime()) ? date : null
 }
 
 type ParsedRow = {
@@ -437,6 +466,8 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
   let created = 0
   let updated = 0
   let unchanged = 0
+  const changedSinceExport: ChangedSinceExport[] = []
+  const exportedAt = !foreignFile ? (info?.exportedAt ?? null) : null
 
   for (const item of parsed) {
     const { group_id, group_key, group } = groupRef(item)
@@ -499,7 +530,15 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
       unchanged += 1
     } else {
       updated += 1
-      payloadGuests.push(payload)
+      payloadGuests.push({ ...payload, expected_details_updated_at: current.details_updated_at })
+      if (exportedAt && new Date(current.details_updated_at).getTime() > exportedAt.getTime()) {
+        changedSinceExport.push({
+          row: item.row,
+          key: payload.key,
+          name: guestDisplayName(current),
+          changedAt: current.details_updated_at,
+        })
+      }
     }
   }
 
@@ -513,6 +552,8 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
     updated,
     unchanged,
     newGroups: [...newGroups.values()].map((group) => group.name),
+    exportedAt,
+    changedSinceExport,
     payload: { groups: [...newGroups.values()], guests: payloadGuests },
   }
 }

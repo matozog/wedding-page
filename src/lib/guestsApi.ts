@@ -74,18 +74,42 @@ export const insertGuest = async (eventId: string, input: GuestInput): Promise<G
   return requireRow(data)
 }
 
-export const updateGuest = async (id: string, input: GuestInput): Promise<Guest> => {
+// Ktoś zmienił gościa po otwarciu edycji (albo go usunął).
+export const STALE_GUEST_CODE = 'STALE_GUEST'
+
+const staleGuestError = () =>
+  Object.assign(new Error('Ktoś zmienił tego gościa w międzyczasie albo go usunął.'), {
+    code: STALE_GUEST_CODE,
+  })
+
+// expectedVersion - details_updated_at gościa z chwili otwarcia edycji. Gdy
+// ktoś zmienił go w międzyczasie, zapis nie przejdzie (STALE_GUEST_CODE),
+// zamiast po cichu nadpisać jego zmiany.
+export const updateGuest = async (
+  id: string,
+  input: GuestInput,
+  expectedVersion: string
+): Promise<Guest> => {
   const { data, error } = await supabase
     .from('guests')
     .update(input)
     .eq('id', id)
+    .eq('details_updated_at', expectedVersion)
     .select(GUEST_SELECT_FIELDS)
 
   if (error) {
     throw error
   }
 
-  return requireRow(data)
+  const row = data?.[0]
+
+  if (!row) {
+    // 0 wierszy: zmieniony / usunięty - albo brak uprawnień.
+    const { data: exists } = await supabase.from('guests').select('id').eq('id', id).maybeSingle()
+    throw exists ? staleGuestError() : new Error(NO_ROWS_MESSAGE)
+  }
+
+  return row
 }
 
 export const deleteGuest = async (id: string): Promise<void> => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  STALE_GUEST_CODE,
   deleteGuest,
   deleteGuestGroup,
   fetchGroupMembers,
@@ -9,12 +10,18 @@ import {
   updateGuest,
   updateGuestGroup,
 } from '../lib/guestsApi'
+import { getErrorCode } from '../lib/eventApi'
 import type { Guest, GuestGroup, GuestGroupInput, GuestInput } from '../types/guest'
 
 // Lista gości i grup wydarzenia. Zapis aktualizuje stan lokalny wierszem
 // zwróconym przez bazę (bez ponownego pobierania całej listy). Błędy zapisu
 // są rzucane dalej - obsługuje je formularz / okno, w którym zaszły.
-export function useGuests(eventId: string | null) {
+//
+// Kilka osób może edytować listę naraz: edycja gościa zapisuje się tylko,
+// gdy nikt go w międzyczasie nie zmienił (STALE_GUEST_CODE), a lista
+// odświeża się po cichu po powrocie do karty - chyba że refreshPaused
+// (np. trwa edycja wiersza).
+export function useGuests(eventId: string | null, { refreshPaused = false }: { refreshPaused?: boolean } = {}) {
   const [guests, setGuests] = useState<Guest[]>([])
   const [groups, setGroups] = useState<GuestGroup[]>([])
   const [loading, setLoading] = useState(false)
@@ -50,6 +57,44 @@ export function useGuests(eventId: string | null) {
     void load()
   }, [load])
 
+  // Ciche odświeżenie - lista zostaje na ekranie (bez wskaźnika ładowania),
+  // błąd tylko w konsoli.
+  const refresh = useCallback(async () => {
+    if (!eventId) {
+      return
+    }
+
+    const loadId = ++loadIdRef.current
+
+    try {
+      const data = await fetchGuestList(eventId)
+      if (loadId !== loadIdRef.current) return
+      setGuests(data.guests)
+      setGroups(data.groups)
+    } catch (err) {
+      console.error('Guest list refresh error:', err)
+    } finally {
+      // Przerwane pełne pobranie nie zostawi wiecznego "ładowania".
+      if (loadId === loadIdRef.current) setLoading(false)
+    }
+  }, [eventId])
+
+  const refreshPausedRef = useRef(refreshPaused)
+  useEffect(() => {
+    refreshPausedRef.current = refreshPaused
+  }, [refreshPaused])
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && !refreshPausedRef.current) {
+        void refresh()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [refresh])
+
   const requireEventId = useCallback(() => {
     if (!eventId) {
       throw new Error('Brak wydarzenia.')
@@ -68,36 +113,52 @@ export function useGuests(eventId: string | null) {
 
   // Osoba przestała być zapraszającą albo zniknęła - baza zdjęła odwołania
   // do niej (goście i domyślne "od kogo" grup), lokalnie robimy to samo.
-  const releaseInviter = useCallback((id: string) => {
-    setGuests((current) =>
-      current.map((item) =>
-        item.invited_by_guest_id === id ? { ...item, invited_by_guest_id: null } : item
+  // Ci goście mają w bazie nową wersję (details_updated_at), więc potem
+  // ciche odświeżenie - inaczej ich edycja kończyłaby się konfliktem.
+  const releaseInviter = useCallback(
+    (id: string) => {
+      setGuests((current) =>
+        current.map((item) =>
+          item.invited_by_guest_id === id ? { ...item, invited_by_guest_id: null } : item
+        )
       )
-    )
-    setGroups((current) =>
-      current.map((item) =>
-        item.default_inviter_id === id ? { ...item, default_inviter_id: null } : item
+      setGroups((current) =>
+        current.map((item) =>
+          item.default_inviter_id === id ? { ...item, default_inviter_id: null } : item
+        )
       )
-    )
-  }, [])
-
-  const editGuest = useCallback(
-    async (id: string, input: GuestInput) => {
-      const guest = await updateGuest(id, input)
-      setGuests((current) => current.map((item) => (item.id === id ? guest : item)))
-      if (!guest.is_inviter) releaseInviter(id)
-      return guest
+      void refresh()
     },
-    [releaseInviter]
+    [refresh]
+  )
+
+  // expectedVersion - details_updated_at gościa z chwili otwarcia edycji.
+  const editGuest = useCallback(
+    async (id: string, input: GuestInput, expectedVersion: string) => {
+      const wasInviter = guests.find((item) => item.id === id)?.is_inviter ?? false
+
+      try {
+        const guest = await updateGuest(id, input, expectedVersion)
+        setGuests((current) => current.map((item) => (item.id === id ? guest : item)))
+        if (wasInviter && !guest.is_inviter) releaseInviter(id)
+        return guest
+      } catch (err) {
+        // Pokazujemy aktualny stan (zmiany drugiej osoby).
+        if (getErrorCode(err) === STALE_GUEST_CODE) void refresh()
+        throw err
+      }
+    },
+    [guests, refresh, releaseInviter]
   )
 
   const removeGuest = useCallback(
     async (id: string) => {
+      const wasInviter = guests.find((item) => item.id === id)?.is_inviter ?? false
       await deleteGuest(id)
       setGuests((current) => current.filter((item) => item.id !== id))
-      releaseInviter(id)
+      if (wasInviter) releaseInviter(id)
     },
-    [releaseInviter]
+    [guests, releaseInviter]
   )
 
   const addGroup = useCallback(
@@ -134,14 +195,11 @@ export function useGuests(eventId: string | null) {
     [load]
   )
 
-  // Usunięte razem z grupą osoby zapraszające - baza zdjęła odwołania do
-  // nich (FK on delete set null), lokalnie robimy to samo.
+  // Usunięcie grupy zmienia w bazie osoby z grupy (group_id albo "od kogo"
+  // po usuniętych zapraszających) - lokalnie to samo, potem ciche
+  // odświeżenie po ich nowe wersje.
   const removeGroup = useCallback(
     async (id: string, withGuests: boolean) => {
-      const removedInviters = withGuests
-        ? guests.filter((item) => item.group_id === id && item.is_inviter).map((item) => item.id)
-        : []
-
       await deleteGuestGroup(id, withGuests)
       setGroups((current) => current.filter((item) => item.id !== id))
       setGuests((current) =>
@@ -149,9 +207,9 @@ export function useGuests(eventId: string | null) {
           ? current.filter((item) => item.group_id !== id)
           : current.map((item) => (item.group_id === id ? { ...item, group_id: null } : item))
       )
-      removedInviters.forEach(releaseInviter)
+      void refresh()
     },
-    [guests, releaseInviter]
+    [refresh]
   )
 
   return {

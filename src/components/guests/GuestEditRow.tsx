@@ -59,7 +59,7 @@ export function GuestEditRow({
   const fieldProps = { form, idPrefix, layout: 'row' as const }
   const label = guest ? 'Edycja gościa' : 'Nowy gość'
 
-  const submit = useGuestSubmit(form, { onCreateGroup, onSave })
+  const submit = useGuestSubmit(form, { onCreateGroup, onSave }, guest)
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     if (event.key === 'Escape') {

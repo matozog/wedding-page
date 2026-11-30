@@ -73,6 +73,7 @@ export function GuestManagementPanel({
   canDelete,
   canTransfer,
 }: GuestManagementPanelProps) {
+  const [editing, setEditing] = useState<GuestListEditing>(null)
   const {
     guests,
     groups,
@@ -85,7 +86,7 @@ export function GuestManagementPanel({
     addGroup,
     editGroup,
     removeGroup,
-  } = useGuests(eventId)
+  } = useGuests(eventId, { refreshPaused: editing !== null })
 
   // Tabela z kolumnami mieści się dopiero na szerokim ekranie.
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -95,7 +96,6 @@ export function GuestManagementPanel({
   const [groupViewPreference, setGroupView] = useState(readGroupView)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
 
-  const [editing, setEditing] = useState<GuestListEditing>(null)
   const dirtyRef = useRef(false)
   // Zmiana edytowanego wiersza czeka na potwierdzenie porzucenia zmian.
   const [pendingEditing, setPendingEditing] = useState<{ next: GuestListEditing } | null>(null)
@@ -219,9 +219,9 @@ export function GuestManagementPanel({
     setEditing(null)
   }
 
-  const handleSave = async (input: GuestInput) => {
-    if (editing?.mode === 'edit') {
-      await editGuest(editing.guestId, input)
+  const handleSave = async (input: GuestInput, expectedVersion: string | null) => {
+    if (editing?.mode === 'edit' && expectedVersion) {
+      await editGuest(editing.guestId, input, expectedVersion)
     } else {
       await addGuest(input)
     }

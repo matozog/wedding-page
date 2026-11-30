@@ -59,6 +59,8 @@ export function useSeatingEditor(eventId: string) {
   const [saved, setSaved] = useState<SeatingDraft>(EMPTY_DRAFT)
   const [draft, setDraft] = useState<SeatingDraft>(EMPTY_DRAFT)
   const [isPublished, setIsPublished] = useState(false)
+  // Wersja wczytanego układu (layout_version) - do wykrycia zapisu innej osoby.
+  const [layoutVersion, setLayoutVersion] = useState(0)
   const [guests, setGuests] = useState<SeatedGuest[]>([])
   const [groups, setGroups] = useState<GuestGroup[]>([])
   const [loading, setLoading] = useState(true)
@@ -85,6 +87,7 @@ export function useSeatingEditor(eventId: string) {
       setSaved(next)
       setDraft(next)
       setIsPublished(plan?.is_published ?? false)
+      setLayoutVersion(plan?.layout_version ?? 0)
       setGuests(seated)
       setGroups(list.groups)
     } catch (err) {
@@ -200,8 +203,9 @@ export function useSeatingEditor(eventId: string) {
 
   // dryRun - lista osób, które stracą miejsce, bez zmian w bazie.
   // Po zapisie: id nowych stołów (stare id szkicu -> id z bazy).
+  // overwrite - zapis mimo zmian innej osoby (bez sprawdzania wersji).
   const saveLayout = useCallback(
-    async (dryRun: boolean): Promise<SaveLayoutResult & { idMap: Map<string, string> }> => {
+    async (dryRun: boolean, overwrite = false): Promise<SaveLayoutResult & { idMap: Map<string, string> }> => {
       const result = await saveSeatingLayout(
         eventId,
         {
@@ -216,7 +220,8 @@ export function useSeatingEditor(eventId: string) {
             rotation,
           })),
         },
-        dryRun
+        dryRun,
+        overwrite ? null : layoutVersion
       )
 
       const idMap = new Map<string, string>()
@@ -230,7 +235,7 @@ export function useSeatingEditor(eventId: string) {
 
       return { ...result, idMap }
     },
-    [draft, eventId, load]
+    [draft, eventId, layoutVersion, load]
   )
 
   const publish = useCallback(
@@ -273,8 +278,10 @@ export function useSeatingEditor(eventId: string) {
     [reloadGuests]
   )
 
-  const saveGuest = useCallback(async (id: string, input: GuestInput) => {
-    const updated = await updateGuest(id, input)
+  // expectedVersion - details_updated_at z chwili otwarcia edycji gościa.
+  const saveGuest = useCallback(async (id: string, input: GuestInput, expectedVersion: string | null) => {
+    if (!expectedVersion) throw new Error('Brak wersji gościa.')
+    const updated = await updateGuest(id, input, expectedVersion)
     setGuests((current) => current.map((item) => (item.id === id ? { ...item, ...updated } : item)))
   }, [])
 
