@@ -22,6 +22,9 @@ export type Guest = Pick<
   | 'is_inviter'
   | 'invited_by_guest_id'
   | 'invited_jointly'
+  | 'needs_accommodation'
+  | 'needs_transport'
+  | 'notes'
   | 'created_at'
 >
 
@@ -35,7 +38,7 @@ export type GuestInput = Omit<Guest, 'id' | 'created_at'>
 export type GuestGroupInput = Omit<GuestGroup, 'id' | 'created_at'>
 
 export const GUEST_SELECT_FIELDS =
-  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, created_at' as const
+  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, needs_accommodation, needs_transport, notes, created_at' as const
 export const GUEST_GROUP_SELECT_FIELDS =
   'id, name, address, default_inviter_id, default_invited_jointly, created_at' as const
 
@@ -76,6 +79,7 @@ export const GUEST_LIMITS = {
   email: 254,
   address: 300,
   groupName: 120,
+  notes: 2000,
 } as const
 
 export const guestDisplayName = (guest: Pick<Guest, 'first_name' | 'last_name' | 'is_plus_one'>) =>

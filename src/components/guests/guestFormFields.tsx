@@ -340,3 +340,65 @@ export function GroupField({
     </div>
   )
 }
+
+// Potrzeby gościa - nocleg i transport (np. dla organizacji hotelu i busa).
+function FlagField({
+  form,
+  idPrefix,
+  name,
+  label,
+}: FieldProps & { name: 'needs_accommodation' | 'needs_transport'; label: string }) {
+  const id = `${idPrefix}-${name}`
+
+  return (
+    <div className="flex items-center gap-2 self-end py-2">
+      <input
+        id={id}
+        type="checkbox"
+        className="size-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {...form.register(name)}
+      />
+      <label htmlFor={id} className="text-sm">
+        {label}
+      </label>
+    </div>
+  )
+}
+
+export const AccommodationField = (props: FieldProps) => (
+  <FlagField {...props} name="needs_accommodation" label="Nocleg" />
+)
+
+export const TransportField = (props: FieldProps) => (
+  <FlagField {...props} name="needs_transport" label="Transport" />
+)
+
+// Notatki - dowolne informacje o gościu (dieta, alergie, uwagi dla sali...).
+export function NotesField({ form, idPrefix, layout }: FieldProps) {
+  const id = `${idPrefix}-notes`
+  const error = form.formState.errors.notes?.message
+
+  return (
+    <FieldShell
+      id={id}
+      label="Notatki"
+      error={error}
+      layout="stacked"
+      className={layout === 'row' ? 'min-w-64 flex-1' : undefined}
+    >
+      <textarea
+        {...fieldA11y(id, error)}
+        rows={layout === 'row' ? 1 : 3}
+        placeholder="np. dieta, alergie, uwagi"
+        className={cn(
+          'flex w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          layout === 'row' && 'min-h-9 py-1.5',
+          error && 'border-destructive'
+        )}
+        {...form.register('notes', {
+          maxLength: { value: GUEST_LIMITS.notes, message: `Maksymalnie ${GUEST_LIMITS.notes} znaków.` },
+        })}
+      />
+    </FieldShell>
+  )
+}

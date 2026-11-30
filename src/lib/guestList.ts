@@ -96,7 +96,18 @@ export const filterGuests = (
 
     const group = guest.group_id ? groupsById.get(guest.group_id) : undefined
     const haystack = normalize(
-      [guest.first_name, guest.last_name, guest.phone, guest.email, guest.address, group?.name]
+      [
+        guest.first_name,
+        guest.last_name,
+        guest.phone,
+        guest.email,
+        guest.address,
+        group?.name,
+        guest.notes,
+        // "nocleg" / "transport" w wyszukiwarce = osoby z tą potrzebą
+        guest.needs_accommodation && 'nocleg',
+        guest.needs_transport && 'transport',
+      ]
         .filter(Boolean)
         .join(' ')
     )

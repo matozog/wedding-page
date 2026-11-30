@@ -422,6 +422,7 @@ function App() {
                 canView={canOpenManagement}
                 canEdit={canEditGuestList}
                 canDelete={canManage}
+                canTransfer={canManage}
                 error={sessionError}
                 onLogout={requestLeave}
               />

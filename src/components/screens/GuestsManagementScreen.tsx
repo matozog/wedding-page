@@ -10,6 +10,8 @@ type GuestsManagementScreenProps = {
   canEdit: boolean
   // tylko ADMIN - usuwanie gości i grup
   canDelete: boolean
+  // tylko ADMIN - eksport i import XLSX (ograniczenie tylko w UI)
+  canTransfer: boolean
   error: string | null
   onLogout: () => void
 }
@@ -21,6 +23,7 @@ export function GuestsManagementScreen({
   canView,
   canEdit,
   canDelete,
+  canTransfer,
   error,
   onLogout,
 }: GuestsManagementScreenProps) {
@@ -34,7 +37,13 @@ export function GuestsManagementScreen({
       fillViewport
       onLogout={onLogout}
     >
-      <GuestManagementPanel eventId={eventId} canEdit={canEdit} canDelete={canDelete} />
+      <GuestManagementPanel
+        eventId={eventId}
+        eventName={eventName}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        canTransfer={canTransfer}
+      />
     </ManagementLayout>
   )
 }

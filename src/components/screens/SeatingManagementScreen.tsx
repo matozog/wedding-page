@@ -38,7 +38,7 @@ export function SeatingManagementScreen({
       fillViewport
       onLogout={() => (dirty ? setConfirmLogout(true) : onLogout())}
     >
-      <SeatingEditorPanel eventId={eventId} onDirtyChange={setDirty} />
+      <SeatingEditorPanel eventId={eventId} eventName={eventName} onDirtyChange={setDirty} />
       <ConfirmDialog
         open={confirmLogout}
         title={leaving ? 'Wyjść bez zapisu?' : 'Wylogować się?'}

@@ -1145,6 +1145,20 @@ export type Database = {
         Args: { p_event_id: string; p_roles: Database["public"]["Enums"]["event_role"][] };
         Returns: boolean;
       };
+      import_guests: {
+        Args: { p_event_id: string; p_groups: Json; p_guests: Json };
+        Returns: Json;
+      };
+      import_seating_plan: {
+        Args: {
+          p_event_id: string;
+          p_landmarks: Json;
+          p_room: Json;
+          p_seats: Json;
+          p_tables: Json;
+        };
+        Returns: Json;
+      };
       insert_default_event_sections: { Args: { p_event_id: string }; Returns: undefined };
       is_event_member: { Args: { p_event_id: string }; Returns: boolean };
       is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean };

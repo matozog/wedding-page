@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { TableCell, TableRow } from '@/components/ui/table'
 import type { Guest, GuestGroup } from '@/types/guest'
 import {
+  AccommodationField,
   AddressField,
   AgeGroupField,
   AttendanceField,
@@ -11,10 +12,12 @@ import {
   FirstNameField,
   GroupField,
   LastNameField,
+  NotesField,
   PhoneField,
   PlusOneField,
   InviterField,
   InviterFlagField,
+  TransportField,
 } from './guestFormFields'
 import { useGuestForm, useGuestSubmit, type GuestSaveHandlers } from './guestFormModel'
 import { useInviterOptions } from './inviterOptionsContext'
@@ -152,7 +155,10 @@ export function GuestEditRow({
             <EmailField {...fieldProps} />
             <PlusOneField {...fieldProps} />
             <InviterFlagField {...fieldProps} guestId={guestId} />
+            <AccommodationField {...fieldProps} />
+            <TransportField {...fieldProps} />
             {!showGroupColumn && <GroupField {...fieldProps} groups={groups} showLabel />}
+            <NotesField {...fieldProps} />
             {errors.root?.message && (
               <p role="alert" className="ml-auto self-center text-sm text-destructive">
                 {errors.root.message}

@@ -6,6 +6,8 @@ import {
   type GuestGroupInput,
   type GuestInput,
 } from '../types/guest'
+import type { Json } from '../types/database'
+import type { ExportGuest, ImportGroupPayload, ImportGuestPayload } from './guestSpreadsheet'
 import { supabase } from './supabase'
 
 // Lista gości jest dostępna tylko dla ADMIN i EDITOR wydarzenia, zapis
@@ -164,4 +166,45 @@ export const deleteGuestGroup = async (id: string, deleteGuests: boolean): Promi
   if (error) {
     throw error
   }
+}
+
+// Dane do eksportu XLSX: goście z miejscem przy stole i nazwy stołów.
+export const fetchGuestExportData = async (
+  eventId: string
+): Promise<{ guests: ExportGuest[]; groups: GuestGroup[]; tableNames: Map<string, string> }> => {
+  const [guestsResult, groupsResult, tablesResult] = await Promise.all([
+    supabase.from('guests').select(`${GUEST_SELECT_FIELDS}, table_id, seat_number`).eq('event_id', eventId),
+    supabase.from('guest_groups').select(GUEST_GROUP_SELECT_FIELDS).eq('event_id', eventId),
+    supabase.from('seating_tables').select('id, name').eq('event_id', eventId),
+  ])
+
+  if (guestsResult.error) throw guestsResult.error
+  if (groupsResult.error) throw groupsResult.error
+  if (tablesResult.error) throw tablesResult.error
+
+  return {
+    guests: guestsResult.data ?? [],
+    groups: groupsResult.data ?? [],
+    tableNames: new Map((tablesResult.data ?? []).map((table) => [table.id, table.name])),
+  }
+}
+
+export type GuestImportResult = { created: number; updated: number; groups_created: number }
+
+// Import XLSX w jednej transakcji (import_guests). Nic nie usuwa.
+export const importGuests = async (
+  eventId: string,
+  payload: { groups: ImportGroupPayload[]; guests: ImportGuestPayload[] }
+): Promise<GuestImportResult> => {
+  const { data, error } = await supabase.rpc('import_guests', {
+    p_event_id: eventId,
+    p_groups: payload.groups as unknown as Json,
+    p_guests: payload.guests as unknown as Json,
+  })
+
+  if (error) {
+    throw error
+  }
+
+  return data as unknown as GuestImportResult
 }

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import type { Guest, GuestGroup } from '@/types/guest'
 import {
+  AccommodationField,
   AddressField,
   AgeGroupField,
   AttendanceField,
@@ -10,10 +11,12 @@ import {
   FirstNameField,
   GroupField,
   LastNameField,
+  NotesField,
   PhoneField,
   PlusOneField,
   InviterField,
   InviterFlagField,
+  TransportField,
 } from './guestFormFields'
 import { useGuestForm, useGuestSubmit, type GuestSaveHandlers } from './guestFormModel'
 import { useInviterOptions } from './inviterOptionsContext'
@@ -64,6 +67,11 @@ export function GuestEditSheet({
           <AddressField {...fieldProps} groupAddress={groupAddress} />
           <PhoneField {...fieldProps} />
           <EmailField {...fieldProps} />
+          <div className="flex gap-6">
+            <AccommodationField {...fieldProps} />
+            <TransportField {...fieldProps} />
+          </div>
+          <NotesField {...fieldProps} />
 
           {errors.root?.message && (
             <p role="alert" className="text-sm text-destructive">

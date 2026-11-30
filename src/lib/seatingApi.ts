@@ -8,6 +8,7 @@ import {
   type SeatingRoom,
   type SeatingTable,
 } from '../types/seating'
+import type { SeatingBackup } from './seatingBackup'
 import { supabase } from './supabase'
 
 // Plan sali. Odczyt - get_seating_plan (goście: tylko imiona i dopiero po
@@ -132,4 +133,31 @@ export const setSeatingPublished = async (eventId: string, published: boolean): 
   if (error) {
     throw error
   }
+}
+
+export type SeatingImportResult = { seated: number; skipped: number }
+
+// Przywrócenie kopii - cały plan w jednej transakcji (import_seating_plan).
+// seats puste = sam układ (np. plik z innego wydarzenia).
+export const importSeatingPlan = async (
+  eventId: string,
+  backup: Pick<SeatingBackup, 'room' | 'tables' | 'landmarks' | 'seats'>
+): Promise<SeatingImportResult> => {
+  const { data, error } = await supabase.rpc('import_seating_plan', {
+    p_event_id: eventId,
+    p_room: backup.room as unknown as Json,
+    p_tables: backup.tables as unknown as Json,
+    p_landmarks: backup.landmarks as unknown as Json,
+    p_seats: backup.seats.map(({ table_id, seat_number, guest_id }) => ({
+      table_id,
+      seat_number,
+      guest_id,
+    })) as unknown as Json,
+  })
+
+  if (error) {
+    throw error
+  }
+
+  return data as unknown as SeatingImportResult
 }

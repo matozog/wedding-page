@@ -24,6 +24,7 @@ import {
   type GuestGroup,
 } from '@/types/guest'
 import { AttendanceBadge } from './AttendanceBadge'
+import { GuestNeeds, GuestNotes } from './GuestNeeds'
 import { sectionTitle, type GuestSection } from './guestSections'
 import { useInviterOptions } from './inviterOptionsContext'
 
@@ -146,6 +147,8 @@ function GuestNameCell({
       </span>
       {tags.length > 0 && <span className="text-xs text-muted-foreground">{tags.join(' · ')}</span>}
       {guest.is_inviter && <InviterBadge guest={guest} onShowInvitees={onShowInvitees} />}
+      <GuestNeeds guest={guest} className="mt-0.5" />
+      <GuestNotes notes={guest.notes} clamp className="mt-0.5 max-w-56" />
     </div>
   )
 }

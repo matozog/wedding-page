@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search, UserPlus, X } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Download, FolderPlus, Search, Upload, UserPlus, X } from 'lucide-react'
 import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,7 +39,7 @@ export function GuestSearch({
       <Input
         id={id}
         type="search"
-        placeholder="Szukaj: imię, nazwisko, telefon, e-mail, grupa…"
+        placeholder="Szukaj: imię, nazwisko, telefon, e-mail, grupa, notatki…"
         className="pl-9"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -70,6 +70,9 @@ type GuestToolbarProps = {
   onExpandAll: () => void
   onAddGuest: () => void
   onAddGroup: () => void
+  // Brak = przycisk ukryty (eksport / import tylko dla ADMIN).
+  onExport?: () => void
+  onImport?: () => void
 }
 
 export function GuestToolbar({
@@ -89,6 +92,8 @@ export function GuestToolbar({
   onExpandAll,
   onAddGuest,
   onAddGroup,
+  onExport,
+  onImport,
 }: GuestToolbarProps) {
   const id = useId()
   const inviters = useInviterOptions()
@@ -268,16 +273,37 @@ export function GuestToolbar({
         {hasFilters ? `${shownCount} z ${totalCount}` : `${totalCount} na liście`}
       </p>
 
-      {canEdit && (
-        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-          <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={onAddGroup}>
-            <FolderPlus className="size-4" />
-            Dodaj grupę
-          </Button>
-          <Button type="button" className="flex-1 sm:flex-none" onClick={onAddGuest}>
-            <UserPlus className="size-4" />
-            Dodaj gościa
-          </Button>
+      {(onExport || onImport || canEdit) && (
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:ml-auto sm:w-auto">
+          {(onExport || onImport) && (
+            <div className="flex gap-1">
+              {onExport && (
+                <Button type="button" variant="ghost" size="sm" onClick={onExport}>
+                  <Download className="size-4" />
+                  Eksportuj
+                </Button>
+              )}
+              {onImport && (
+                <Button type="button" variant="ghost" size="sm" onClick={onImport}>
+                  <Upload className="size-4" />
+                  Importuj
+                </Button>
+              )}
+            </div>
+          )}
+
+          {canEdit && (
+            <div className="flex w-full gap-2 sm:w-auto">
+              <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={onAddGroup}>
+                <FolderPlus className="size-4" />
+                Dodaj grupę
+              </Button>
+              <Button type="button" className="flex-1 sm:flex-none" onClick={onAddGuest}>
+                <UserPlus className="size-4" />
+                Dodaj gościa
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

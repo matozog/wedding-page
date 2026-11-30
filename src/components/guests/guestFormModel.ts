@@ -26,6 +26,9 @@ export type GuestFormValues = {
   attendance: Attendance
   age_group: GuestAgeGroup
   is_plus_one: boolean
+  needs_accommodation: boolean
+  needs_transport: boolean
+  notes: string
   // '' = bez grupy, NEW_GROUP_VALUE = nowa grupa o nazwie new_group_name
   group_id: string
   new_group_name: string
@@ -52,6 +55,9 @@ const toValues = (guest: Guest | null, groupId: string | null, groups: readonly 
     attendance: guest?.attendance ?? 'UNKNOWN',
     age_group: guest?.age_group ?? 'ADULT',
     is_plus_one: guest?.is_plus_one ?? false,
+    needs_accommodation: guest?.needs_accommodation ?? false,
+    needs_transport: guest?.needs_transport ?? false,
+    notes: guest?.notes ?? '',
     group_id: guest ? (guest.group_id ?? '') : (groupId ?? ''),
     new_group_name: '',
   }
@@ -79,6 +85,9 @@ export const toSubmit = (values: GuestFormValues): GuestFormSubmit => {
       attendance: values.attendance,
       age_group: values.age_group,
       is_plus_one: values.is_plus_one,
+      needs_accommodation: values.needs_accommodation,
+      needs_transport: values.needs_transport,
+      notes: emptyToNull(values.notes),
       group_id: isNewGroup || values.group_id === '' ? null : values.group_id,
     },
     newGroup: isNewGroup

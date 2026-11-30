@@ -2,10 +2,6 @@
 
 ## Do zrobienia
 
-- [ ] **1. Nawigacja super admina do edycji wydarzeń**
-  - W panelu zarządzania super admin powinien mieć bezpośrednie przejście do edycji wydarzenia (teraz musi przeklikiwać się przez 2 strony).
-  - Będąc w wydarzeniu, powinien mieć opcję przejścia do konfiguracji tego wydarzenia bez wracania przez zakładkę „Wydarzenia”.
-
 - [ ] **2. Własne kolory w edycji motywu (theme)**
   - Obecnie można wybrać tylko predefiniowane zestawy kolorów, a chcę też móc ustawić własne.
   - Do ustalenia:
@@ -25,27 +21,6 @@
     - czy pokazywać zmiany innych na żywo (odświeżanie, polling, WebSocket/Durable Objects), czy wystarczy wykryć konflikt przy zapisie;
     - informacja, kto aktualnie edytuje / kto ostatnio zmienił rekord;
     - masowe operacje (import, usuwanie wielu gości) a równoległe edycje pojedynczych rekordów.
-
-- [ ] **4. Przejście z panelu wydarzeń na publiczną stronę wydarzenia**
-  - Teraz przycisk „Wejdź” na liście wydarzeń otwiera panel admina wydarzenia, a nie stronę, którą widzą goście.
-  - Dodać osobny przycisk, np. „Zobacz stronę” / „Otwórz stronę”, prowadzący prosto na publiczną stronę wydarzenia.
-  - Powiązane z pkt 1 (nawigacja w panelu). Warto zaprojektować razem.
-  - Do ustalenia:
-    - czy otwierać w nowej karcie;
-    - czy przycisk ma być też w panelu admina samego wydarzenia (szybki podgląd strony);
-    - czy nazwę „Wejdź” zmienić na bardziej jednoznaczną (np. „Zarządzaj”);
-    - co pokazać, gdy strona nie jest jeszcze opublikowana albo jest chroniona hasłem.
-
-- [ ] **5. Eksport danych / kopie zapasowe**
-  - **Goście → XLSX**: na pewno potrzebne. Daje też wygodną pracę w Excelu, druk i przekazanie listy np. sali.
-  - **Plan stołów → JSON**: kopia zapasowa „na wszelki wypadek”.
-  - Do ustalenia:
-    - które kolumny w XLSX (imię, nazwisko, status RSVP, stolik, dieta, osoba towarzysząca, uwagi itd.) i czy eksportować widok po filtrach, czy zawsze całość;
-    - czy JSON planu stołów ma dać się z powrotem **zaimportować** (przywrócenie backupu), bo inaczej to tylko podgląd;
-    - format JSON: wersja schematu, ID wydarzenia, data eksportu, żeby import był bezpieczny;
-    - może pełny backup wydarzenia w jednym pliku (goście + stoły + ustawienia)?
-    - kto może eksportować (super admin, admin wydarzenia, para młoda) – to dane osobowe gości (RODO);
-    - opcjonalnie automatyczny backup cykliczny, poza ręcznym eksportem.
 
 - [ ] **6. Podgląd strony podczas edycji sekcji**
   - Przy edycji sekcji strony wydarzenia brakuje podglądu efektu. Teraz trzeba przełączać się na stronę i sprawdzać.
@@ -70,3 +45,37 @@
 
 ## Zrobione
 
+- [x] **1. Nawigacja super admina do edycji wydarzeń**
+  - W panelu zarządzania super admin powinien mieć bezpośrednie przejście do edycji wydarzenia (teraz musi przeklikiwać się przez 2 strony).
+  - Będąc w wydarzeniu, powinien mieć opcję przejścia do konfiguracji tego wydarzenia bez wracania przez zakładkę „Wydarzenia”.
+  - Zrobione na gałęzi `claude/event-admin-config` (zmergowane do `em`):
+    - „Wejdź” na liście wydarzeń prowadzi na stronę wydarzenia; ikona ⚙ „Konfiguracja strony” zostaje;
+    - super admin ma w nagłówku zarządzania przycisk „Wydarzenia” (lista wydarzeń);
+    - ADMIN wydarzenia konfiguruje je sam: kafelek „Konfiguracja strony” w zarządzaniu (`/management/config`), cała konfiguracja (nazwa, data, kod dostępu, udostępnianie, motyw, sekcje, zdjęcia); EDITOR jej nie widzi, baza go odrzuca (migracja `20261130100000_event_admin_config`).
+
+- [x] **4. Przejście z panelu wydarzeń na publiczną stronę wydarzenia**
+  - Teraz przycisk „Wejdź” na liście wydarzeń otwiera panel admina wydarzenia, a nie stronę, którą widzą goście.
+  - Dodać osobny przycisk, np. „Zobacz stronę” / „Otwórz stronę”, prowadzący prosto na publiczną stronę wydarzenia.
+  - Powiązane z pkt 1 (nawigacja w panelu). Warto zaprojektować razem.
+  - Do ustalenia:
+    - czy otwierać w nowej karcie;
+    - czy przycisk ma być też w panelu admina samego wydarzenia (szybki podgląd strony);
+    - czy nazwę „Wejdź” zmienić na bardziej jednoznaczną (np. „Zarządzaj”);
+    - co pokazać, gdy strona nie jest jeszcze opublikowana albo jest chroniona hasłem.
+  - Rozwiązane razem z pkt 1: „Wejdź” otwiera stronę wydarzenia, a zarządzanie jest z niej w menu. Osobny przycisk „Zarządzaj” na liście uznany za niepotrzebny.
+
+- [x] **5. Eksport danych / kopie zapasowe**
+  - **Goście → XLSX**: na pewno potrzebne. Daje też wygodną pracę w Excelu, druk i przekazanie listy np. sali.
+  - **Plan stołów → JSON**: kopia zapasowa „na wszelki wypadek”.
+  - Do ustalenia:
+    - które kolumny w XLSX (imię, nazwisko, status RSVP, stolik, dieta, osoba towarzysząca, uwagi itd.) i czy eksportować widok po filtrach, czy zawsze całość;
+    - czy JSON planu stołów ma dać się z powrotem **zaimportować** (przywrócenie backupu), bo inaczej to tylko podgląd;
+    - format JSON: wersja schematu, ID wydarzenia, data eksportu, żeby import był bezpieczny;
+    - może pełny backup wydarzenia w jednym pliku (goście + stoły + ustawienia)?
+    - kto może eksportować (super admin, admin wydarzenia, para młoda) – to dane osobowe gości (RODO);
+    - opcjonalnie automatyczny backup cykliczny, poza ręcznym eksportem.
+  - Zrobione (gałąź `em`):
+    - goście → XLSX: eksport (wszyscy albo widok po filtrach, pusty szablon) i import (wiersz z ID aktualizuje, bez ID dodaje, nic nie usuwa; podgląd zmian i błędów przed zapisem, jedna transakcja - RPC `import_guests`); tylko ADMIN, ograniczenie w UI;
+    - plan stołów → JSON: kopia i przywrócenie z podglądem (RPC `import_seating_plan`), plik z innego wydarzenia przenosi sam układ; ADMIN i EDITOR;
+    - nocleg, transport i notatki gościa: edycja, lista gości, wyszukiwarka i XLSX;
+    - nie zrobione: pełny backup wydarzenia w jednym pliku i automatyczny backup cykliczny.

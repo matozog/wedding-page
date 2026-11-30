@@ -25,6 +25,8 @@ import {
   type GuestInput,
 } from '@/types/guest'
 import { GroupDialog } from './GroupDialog'
+import { GuestExportDialog } from './GuestExportDialog'
+import { GuestImportDialog } from './GuestImportDialog'
 import { GuestCardList } from './GuestCardList'
 import { GuestEditRow } from './GuestEditRow'
 import { GuestEditSheet } from './GuestEditSheet'
@@ -54,13 +56,23 @@ const saveGroupView = (value: boolean) => {
 
 type GuestManagementPanelProps = {
   eventId: string
+  eventName: string
   // ADMIN i EDITOR dodają i edytują (RLS egzekwuje to samo w bazie).
   canEdit: boolean
   // Usuwanie gości i grup - tylko ADMIN.
   canDelete: boolean
+  // Eksport / import XLSX - tylko ADMIN. Ograniczenie wyłącznie w UI: baza
+  // pozwala EDITOR-owi czytać i edytować te same dane.
+  canTransfer: boolean
 }
 
-export function GuestManagementPanel({ eventId, canEdit, canDelete }: GuestManagementPanelProps) {
+export function GuestManagementPanel({
+  eventId,
+  eventName,
+  canEdit,
+  canDelete,
+  canTransfer,
+}: GuestManagementPanelProps) {
   const {
     guests,
     groups,
@@ -91,6 +103,8 @@ export function GuestManagementPanel({ eventId, canEdit, canDelete }: GuestManag
   const [guestToDelete, setGuestToDelete] = useState<Guest | null>(null)
   const [groupToDelete, setGroupToDelete] = useState<GuestGroup | null>(null)
   const [deleteGroupMembers, setDeleteGroupMembers] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   // undefined = zamknięte, null = nowa grupa
   const [groupDialog, setGroupDialog] = useState<GuestGroup | null | undefined>(undefined)
 
@@ -109,6 +123,12 @@ export function GuestManagementPanel({ eventId, canEdit, canDelete }: GuestManag
   )
   const hasFilters = hasActiveFilters(filters)
   const hasEmails = useMemo(() => guests.some((guest) => guest.email), [guests])
+  // Eksport w kolejności widoku: wszyscy (bez filtrów) i po filtrach.
+  const allSortedIds = useMemo(
+    () => sortGuests(guests, sort, groupsById, inviterOptions.labelOf).map((guest) => guest.id),
+    [guests, sort, groupsById, inviterOptions]
+  )
+  const filteredIds = useMemo(() => sorted.map((guest) => guest.id), [sorted])
 
   const sections = useMemo<GuestSection[]>(() => {
     if (!groupView) {
@@ -332,6 +352,8 @@ export function GuestManagementPanel({ eventId, canEdit, canDelete }: GuestManag
               onExpandAll={() => setCollapsed(new Set())}
               onAddGuest={() => startAdding(null)}
               onAddGroup={() => setGroupDialog(null)}
+              onExport={canTransfer ? () => setExportOpen(true) : undefined}
+              onImport={canTransfer && canEdit ? () => setImportOpen(true) : undefined}
             />
 
             {isDesktop ? (
@@ -377,6 +399,26 @@ export function GuestManagementPanel({ eventId, canEdit, canDelete }: GuestManag
           onDirtyChange={handleDirtyChange}
           {...saveHandlers}
         />
+      )}
+
+      {canTransfer && (
+        <>
+          <GuestExportDialog
+            open={exportOpen}
+            eventId={eventId}
+            eventName={eventName}
+            allIds={allSortedIds}
+            filteredIds={filteredIds}
+            hasFilters={hasFilters}
+            onOpenChange={setExportOpen}
+          />
+          <GuestImportDialog
+            open={importOpen}
+            eventId={eventId}
+            onOpenChange={setImportOpen}
+            onImported={reload}
+          />
+        </>
       )}
 
       {groupDialog !== undefined && (

@@ -24,6 +24,7 @@ import {
 import { SHAPE_OPTIONS, seatKey, type SeatedGuest, type SeatingShape } from '@/types/seating'
 import { LandmarkSettingsForm } from './LandmarkSettingsForm'
 import { RoomSizeDialog } from './RoomSizeDialog'
+import { SeatingBackupControls } from './SeatingBackupControls'
 import { SeatingCanvas, type CanvasFocus, type SeatVisual } from './SeatingCanvas'
 import { SeatingGuestList } from './SeatingGuestList'
 import { TableSettingsForm } from './TableSettingsForm'
@@ -53,11 +54,12 @@ const normalizeAngle = (value: number) => (((value % 360) + 360) % 360) % 360
 
 type SeatingEditorPanelProps = {
   eventId: string
+  eventName: string
   // Niezapisany układ - ekran pyta przed wylogowaniem.
   onDirtyChange?: (dirty: boolean) => void
 }
 
-export function SeatingEditorPanel({ eventId, onDirtyChange }: SeatingEditorPanelProps) {
+export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: SeatingEditorPanelProps) {
   const editor = useSeatingEditor(eventId)
   const {
     draft,
@@ -409,6 +411,19 @@ export function SeatingEditorPanel({ eventId, onDirtyChange }: SeatingEditorPane
                 <Maximize className="size-4" />
                 Sala {draft.room.width / 100}×{draft.room.height / 100} m
               </Button>
+              <SeatingBackupControls
+                eventId={eventId}
+                eventName={eventName}
+                dirty={dirty}
+                guests={guests}
+                onImported={() => {
+                  setSelectedId(null)
+                  setSelectedSeat(null)
+                  return editor.reload()
+                }}
+                onError={setActionError}
+                onNotice={setNotice}
+              />
 
               <div className="ml-auto flex items-center gap-2">
                 <NativeSelect
