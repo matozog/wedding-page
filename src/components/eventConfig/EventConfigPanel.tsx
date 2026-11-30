@@ -74,6 +74,9 @@ export function EventConfigPanel({
             onGuestSharingSaved={(enabled) =>
               update((current) => ({ ...current, event: { ...current.event, guest_sharing_enabled: enabled } }))
             }
+            onClosedSaved={(closedAt) =>
+              update((current) => ({ ...current, event: { ...current.event, closed_at: closedAt } }))
+            }
             onOpenPage={() => onOpenPage(preview(page))}
           />
         </SettingsCard>

@@ -70,6 +70,8 @@ export type EventPage = {
     theme_colors: CustomColors | null
     // Goście (rola GUEST) mogą udostępniać link do wydarzenia.
     guest_sharing_enabled: boolean
+    // Zakończone przez admina - bez potwierdzania obecności. null - trwa.
+    closed_at: string | null
   }
   sections: Record<EventSectionKey, SectionConfig>
   schedule: ScheduleItem[]
@@ -93,6 +95,7 @@ export const EVENT_SECTIONS: readonly {
   { key: 'schedule', label: 'Plan wydarzenia', navLabel: 'Plan', configurable: true },
   { key: 'seating', label: 'Plan sali', navLabel: 'Plan sali', configurable: true },
   { key: 'shopping', label: 'Lista zakupów', navLabel: 'Lista zakupów', configurable: true },
+  { key: 'attendance', label: 'Potwierdzenie obecności', navLabel: 'Obecność', configurable: true },
   { key: 'location', label: 'Jak dojechać', navLabel: 'Dojazd', configurable: true },
   { key: 'contact', label: 'Kontakt', navLabel: 'Kontakt', configurable: true },
   { key: 'footer', label: 'Stopka', navLabel: null, configurable: true },

@@ -45,6 +45,43 @@ export type Database = {
         };
         Relationships: [];
       };
+      attendance_requests: {
+        Row: {
+          created_at: string;
+          event_id: string;
+          user_id: string;
+          withdrawn_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          event_id: string;
+          user_id: string;
+          withdrawn_at?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          event_id?: string;
+          user_id?: string;
+          withdrawn_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "attendance_requests_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "attendance_requests_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       budget_categories: {
         Row: {
           created_at: string;
@@ -497,6 +534,7 @@ export type Database = {
       events: {
         Row: {
           access_code_hash: string;
+          closed_at: string | null;
           created_at: string;
           created_by: string | null;
           guest_sharing_enabled: boolean;
@@ -509,6 +547,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           access_code_hash: string;
+          closed_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           guest_sharing_enabled?: boolean;
@@ -520,6 +559,7 @@ export type Database = {
         };
         Update: {
           access_code_hash?: string;
+          closed_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           guest_sharing_enabled?: boolean;
@@ -1095,6 +1135,15 @@ export type Database = {
         Args: { p_event_id: string; p_user_id: string };
         Returns: undefined;
       };
+      assign_attendance: {
+        Args: {
+          p_also_confirm?: string[];
+          p_event_id: string;
+          p_guest_id: string;
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
       assign_seat: {
         Args: { p_guest_id: string; p_seat_number?: number; p_table_id?: string };
         Returns: undefined;
@@ -1136,6 +1185,10 @@ export type Database = {
         Args: { p_delete_guests?: boolean; p_group_id: string };
         Returns: number;
       };
+      dismiss_attendance_request: {
+        Args: { p_event_id: string; p_user_id: string };
+        Returns: undefined;
+      };
       find_event_by_access_code: {
         Args: { p_access_code: string; p_uid: string };
         Returns: string;
@@ -1148,8 +1201,19 @@ export type Database = {
         }[];
       };
       get_event_page: { Args: { p_event_id: string }; Returns: Json };
+      get_my_attendance: {
+        Args: { p_event_id: string };
+        Returns: {
+          guest_name: string;
+          status: string;
+        }[];
+      };
       get_my_invite_token: { Args: { p_event_id: string }; Returns: string };
       get_seating_plan: { Args: { p_event_id: string }; Returns: Json };
+      guest_display_name: {
+        Args: { p_first_name: string; p_is_plus_one: boolean; p_last_name: string };
+        Returns: string;
+      };
       has_event_role: {
         Args: { p_event_id: string; p_roles: Database["public"]["Enums"]["event_role"][] };
         Returns: boolean;
@@ -1169,6 +1233,7 @@ export type Database = {
         Returns: Json;
       };
       insert_default_event_sections: { Args: { p_event_id: string }; Returns: undefined };
+      is_event_closed: { Args: { p_event_id: string }; Returns: boolean };
       is_event_member: { Args: { p_event_id: string }; Returns: boolean };
       is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_theme_colors: { Args: { p_colors: Json }; Returns: boolean };
@@ -1193,6 +1258,19 @@ export type Database = {
           starts_at: string;
           theme: string;
           theme_colors: Json;
+        }[];
+      };
+      list_attendance_requests: {
+        Args: { p_event_id: string };
+        Returns: {
+          display_name: string;
+          guest_id: string;
+          guest_name: string;
+          is_anonymous: boolean;
+          requested_at: string;
+          state: string;
+          user_id: string;
+          withdrawn_at: string;
         }[];
       };
       list_event_members_admin: {
@@ -1226,6 +1304,7 @@ export type Database = {
       };
       normalize_access_code: { Args: { p_code: string }; Returns: string };
       remove_member: { Args: { p_event_id: string; p_user_id: string }; Returns: undefined };
+      request_attendance: { Args: { p_event_id: string }; Returns: string };
       require_display_name: { Args: { p_display_name: string }; Returns: string };
       require_event_admin: { Args: { p_event_id: string }; Returns: undefined };
       require_event_name: { Args: { p_name: string }; Returns: string };
@@ -1275,6 +1354,7 @@ export type Database = {
         Args: { p_access_code: string; p_event_id: string };
         Returns: undefined;
       };
+      set_event_closed: { Args: { p_closed: boolean; p_event_id: string }; Returns: undefined };
       set_event_guest_sharing: {
         Args: { p_enabled: boolean; p_event_id: string };
         Returns: undefined;
@@ -1314,6 +1394,7 @@ export type Database = {
       storage_path_event_id: { Args: { p_name: string }; Returns: string };
       storage_path_owner: { Args: { p_name: string }; Returns: string };
       unassign_shopping_item: { Args: { p_item_id: string }; Returns: undefined };
+      unlink_guest_profile: { Args: { p_guest_id: string }; Returns: undefined };
       update_event: {
         Args: { p_event_id: string; p_name: string; p_starts_at: string };
         Returns: undefined;
@@ -1347,6 +1428,7 @@ export type Database = {
         };
       };
       upsert_own_profile: { Args: { p_display_name: string; p_uid: string }; Returns: undefined };
+      withdraw_my_attendance: { Args: { p_event_id: string }; Returns: undefined };
     };
     Enums: {
       attendance_likelihood: "UNKNOWN" | "CONFIRMED" | "LIKELY" | "UNLIKELY" | "DECLINED";
@@ -1357,6 +1439,7 @@ export type Database = {
         | "schedule"
         | "seating"
         | "shopping"
+        | "attendance"
         | "location"
         | "contact"
         | "footer";
@@ -1489,6 +1572,7 @@ export const Constants = {
         "schedule",
         "seating",
         "shopping",
+        "attendance",
         "location",
         "contact",
         "footer",

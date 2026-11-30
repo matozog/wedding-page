@@ -142,6 +142,10 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
         : []
     if (key === 'gallery') notes.push('Podgląd pokazuje pustą galerię - zdjęcia dodają goście.')
     if (key === 'shopping') notes.push('Podgląd pokazuje pustą listę - pozycje dodają goście.')
+    if (key === 'attendance') {
+      notes.push('Po wysłaniu zgłoszenia gość widzi zamiast przycisku stan "Czeka na potwierdzenie" i tekst poniżej.')
+      if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - goście nie widzą tej sekcji.')
+    }
     setPreview({ section: key, label: sectionLabel(key), page: next, notes })
   }
 
@@ -245,6 +249,19 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
         )
       case 'shopping':
         return <ShoppingListEditor eventId={eventId} config={config} {...textHandlers('shopping')} />
+      case 'attendance':
+        return (
+          <TextSectionEditor
+            eventId={eventId}
+            section="attendance"
+            config={config}
+            withHeader
+            navLabelPlaceholder="Obecność"
+            bodyLabel="Tekst po wysłaniu zgłoszenia"
+            bodyHint="Pokazywany gościowi, dopóki organizator nie przypisze go do osoby z listy gości (Zarządzanie, Potwierdzenia). Po potwierdzeniu sekcja znika, a w nagłówku pojawia się plakietka."
+            {...textHandlers('attendance')}
+          />
+        )
       case 'footer':
         return (
           <TextSectionEditor

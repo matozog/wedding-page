@@ -1,7 +1,8 @@
-import { ChevronRight, LayoutGrid, Settings2, ShoppingBasket, Users, Wallet } from 'lucide-react'
+import { ChevronRight, LayoutGrid, Settings2, ShoppingBasket, UserCheck, Users, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ManagementLayout } from '@/components/layout/ManagementLayout'
+import { useAttendanceRequests } from '@/hooks/useAttendanceRequests'
 import { useExpenseSummary } from '@/hooks/useExpenseSummary'
 import { useGuestSummary } from '@/hooks/useGuestSummary'
 import { useShoppingSummary } from '@/hooks/useShoppingSummary'
@@ -70,6 +71,7 @@ export function ManagementScreen({
   const { stats, failed } = useGuestSummary(eventId, canView)
   const expenses = useExpenseSummary(eventId, canManage)
   const shopping = useShoppingSummary(eventId, canView)
+  const attendance = useAttendanceRequests(eventId, canView)
 
   const guestSummary = stats
     ? `${countPl(stats.all.total, 'osoba', 'osoby', 'osób')} na liście · ${stats.expected.total} spodziewanych`
@@ -103,6 +105,27 @@ export function ManagementScreen({
       ? SUMMARY_ERROR
       : 'Wczytywanie…'
 
+  const attendanceCounts = attendance.requests
+    ? {
+        pending: attendance.requests.filter((request) => request.state === 'PENDING').length,
+        linked: attendance.requests.filter((request) => request.state === 'LINKED').length,
+        withdrawn: attendance.requests.filter((request) => request.state === 'WITHDRAWN').length,
+      }
+    : null
+  const attendanceSummary = attendanceCounts
+    ? [
+        attendanceCounts.pending > 0
+          ? countPl(attendanceCounts.pending, 'oczekujące', 'oczekujące', 'oczekujących')
+          : 'Brak oczekujących',
+        `${attendanceCounts.linked} przypisanych`,
+        attendanceCounts.withdrawn > 0 && `${attendanceCounts.withdrawn} wycofanych`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : attendance.failed
+      ? SUMMARY_ERROR
+      : 'Wczytywanie…'
+
   return (
     <ManagementLayout
       eventName={eventName}
@@ -121,6 +144,13 @@ export function ManagementScreen({
           title="Goście"
           description="Lista gości, grupy (rodziny) i przewidywana obecność."
           summary={guestSummary}
+        />
+        <ManagementTile
+          to={ROUTES.managementAttendance}
+          icon={<UserCheck className="size-5" aria-hidden="true" />}
+          title="Potwierdzenia"
+          description="Zgłoszenia obecności od gości i przypisanie ich do osób z listy."
+          summary={attendanceSummary}
         />
         <ManagementTile
           to={ROUTES.managementSeating}

@@ -5,6 +5,7 @@ export const ROUTES = {
   managementExpenses: '/management/expenses',
   managementSeating: '/management/seating',
   managementShopping: '/management/shopping',
+  managementAttendance: '/management/attendance',
   // Konfiguracja wybranego wydarzenia (ADMIN wydarzenia i super admin).
   managementConfig: '/management/config',
   // Panel super admina - wszystkie wydarzenia. Dostępny także bez wybranego

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Camera, LogOut, Loader2, UserPen } from 'lucide-react'
+import { ArrowRightLeft, Camera, CircleCheck, LogOut, Loader2, UserPen } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { useAccount } from '@/components/account/accountContext'
 import {
@@ -30,6 +30,8 @@ type SiteHeaderProps = {
   navActions?: readonly SectionNavAction[]
   onUpload: (files: File[]) => void
   onLogout: () => void
+  // Obecność potwierdzona przez organizatorów - plakietka otwiera szczegóły.
+  onShowAttendance?: () => void
 }
 
 export function SiteHeader({
@@ -43,6 +45,7 @@ export function SiteHeader({
   navActions,
   onUpload,
   onLogout,
+  onShowAttendance,
 }: SiteHeaderProps) {
   const account = useAccount()
   const headerRef = useRef<HTMLElement>(null)
@@ -83,6 +86,18 @@ export function SiteHeader({
           <p className="mt-1 text-sm text-muted-foreground">
             Witaj, <span className="font-medium text-foreground">{nickname}</span>
             <span className="hidden sm:inline"> — miło, że jesteś z nami</span>
+            {onShowAttendance && (
+              <button
+                type="button"
+                onClick={onShowAttendance}
+                className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-xs font-medium text-emerald-900 hover:bg-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Obecność potwierdzona - szczegóły"
+                title="Obecność potwierdzona"
+              >
+                <CircleCheck className="size-3.5" aria-hidden="true" />
+                Obecność
+              </button>
+            )}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             {account && (

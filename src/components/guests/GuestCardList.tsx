@@ -9,6 +9,7 @@ import {
   type GuestGroup,
 } from '@/types/guest'
 import { AttendanceBadge } from './AttendanceBadge'
+import { LinkedAccountMark } from './LinkedAccountMark'
 import { GuestNeeds, GuestNotes } from './GuestNeeds'
 import { AddressText, InviterBadge, type GuestListActions } from './GuestTable'
 import { sectionTitle, type GuestSection } from './guestSections'
@@ -63,6 +64,7 @@ function GuestCard({
               <InviterBadge guest={guest} onShowInvitees={onShowInvitees} />
             </div>
           )}
+          <LinkedAccountMark guest={guest} />
           <GuestNeeds guest={guest} className="mt-1" />
         </div>
         <AttendanceBadge value={guest.attendance} className="shrink-0" />

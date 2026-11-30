@@ -1,6 +1,8 @@
 import { Loader2, Share2, X } from 'lucide-react'
 import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
+import { AttendanceStatusDialog } from '@/components/attendance/AttendanceStatusDialog'
 import { AboutCoupleSection } from '@/components/sections/AboutCoupleSection'
+import { AttendanceSection } from '@/components/sections/AttendanceSection'
 import { ContactSection } from '@/components/sections/ContactSection'
 import { LocationMapSection } from '@/components/sections/LocationMapSection'
 import { ShoppingListSection } from '@/components/sections/ShoppingListSection'
@@ -13,6 +15,7 @@ import { ShareEventDialog } from '@/components/share/ShareEventDialog'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { SECTION_IDS, SECTION_NAV_ITEMS } from '@/config/navigation'
+import { useMyAttendance } from '@/hooks/useMyAttendance'
 import { useSeatingPlan } from '@/hooks/useSeatingPlan'
 import { sectionOrder, type EventPage, type EventSectionKey } from '@/types/eventPage'
 import type { Photo } from '@/types/photo'
@@ -58,7 +61,11 @@ type EventGalleryScreenProps = {
 // Sekcja jest na stronie, gdy jest włączona w konfiguracji i ma treść
 // (np. plan bez punktów nie jest pokazywany). Plan sali - gdy jest
 // opublikowany i ma stoły (organizator widzi też nieopublikowany podgląd).
-const visibleSections = (page: EventPage | null, hasSeatingPlan: boolean): ReadonlySet<EventSectionKey> => {
+const visibleSections = (
+  page: EventPage | null,
+  hasSeatingPlan: boolean,
+  canRequestAttendance: boolean
+): ReadonlySet<EventSectionKey> => {
   if (!page) return new Set()
 
   const about = page.sections.couple
@@ -68,6 +75,8 @@ const visibleSections = (page: EventPage | null, hasSeatingPlan: boolean): Reado
     seating: hasSeatingPlan,
     // pusta lista też jest pokazywana - goście ją wypełniają
     shopping: true,
+    // tylko do czasu potwierdzenia i nie w zakończonym wydarzeniu
+    attendance: canRequestAttendance,
     schedule: page.schedule.length > 0,
     location: page.locations.length > 0,
     contact: page.contacts.length > 0,
@@ -109,7 +118,15 @@ export function EventGalleryScreen({
   // Błąd pobrania też pokazuje sekcję (z komunikatem) - inaczej wyglądałby
   // jak brak planu.
   const hasSeatingPlan = (seatingPlan !== null && seatingPlan.tables.length > 0) || seatingFailed
-  const visible = useMemo(() => visibleSections(page, hasSeatingPlan), [page, hasSeatingPlan])
+  const myAttendance = useMyAttendance(page?.event.id ?? null)
+  const attendanceStatus = myAttendance.attendance?.status ?? null
+  const eventClosed = Boolean(page?.event.closed_at)
+  const canRequestAttendance = !eventClosed && (attendanceStatus === 'NONE' || attendanceStatus === 'PENDING')
+  const [attendanceOpen, setAttendanceOpen] = useState(false)
+  const visible = useMemo(
+    () => visibleSections(page, hasSeatingPlan, canRequestAttendance),
+    [page, hasSeatingPlan, canRequestAttendance]
+  )
   const aboutPhotos = useMemo(() => page?.photos.filter((photo) => photo.section === 'couple') ?? [], [page])
   // Kolejność sekcji ustawia admin w konfiguracji wydarzenia (stopka osobno).
   const order = useMemo(() => (page ? sectionOrder(page.sections) : []), [page])
@@ -184,6 +201,18 @@ export function EventGalleryScreen({
             refreshKey={listRefreshKey}
           />
         )
+      case 'attendance':
+        return attendanceStatus === 'NONE' || attendanceStatus === 'PENDING' ? (
+          <AttendanceSection
+            header={page.sections.attendance}
+            pendingText={page.sections.attendance.content_body}
+            status={attendanceStatus}
+            sending={myAttendance.sending}
+            error={myAttendance.error}
+            onRequest={() => void myAttendance.request()}
+            onCancel={() => void myAttendance.cancelRequest()}
+          />
+        ) : null
       case 'location':
         return <LocationMapSection header={page.sections.location} locations={page.locations} />
       case 'contact':
@@ -206,6 +235,7 @@ export function EventGalleryScreen({
         navActions={navActions}
         onUpload={onUpload}
         onLogout={onLogout}
+        onShowAttendance={attendanceStatus === 'CONFIRMED' ? () => setAttendanceOpen(true) : undefined}
       />
 
       {page ? (
@@ -235,6 +265,14 @@ export function EventGalleryScreen({
       )}
 
       {visible.has('footer') && <SiteFooter eventName={eventName} message={page?.sections.footer.content_body ?? null} />}
+
+      <AttendanceStatusDialog
+        open={attendanceOpen && attendanceStatus === 'CONFIRMED'}
+        onOpenChange={setAttendanceOpen}
+        guestName={myAttendance.attendance?.guestName ?? null}
+        closed={eventClosed}
+        onWithdraw={myAttendance.withdraw}
+      />
 
       {getShareLink && (
         <ShareEventDialog

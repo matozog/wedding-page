@@ -61,10 +61,18 @@ export const fetchGuestSummary = async (
   return data ?? []
 }
 
+// Przypisanego konta (user_id) nie zapisujemy z formularza - nawet gdy
+// ktoś przekaże cały wiersz gościa zamiast GuestInput.
+const withoutUserId = (input: GuestInput) => {
+  const payload: GuestInput & { user_id?: unknown } = { ...input }
+  delete payload.user_id
+  return payload as GuestInput
+}
+
 export const insertGuest = async (eventId: string, input: GuestInput): Promise<Guest> => {
   const { data, error } = await supabase
     .from('guests')
-    .insert({ ...input, event_id: eventId })
+    .insert({ ...withoutUserId(input), event_id: eventId })
     .select(GUEST_SELECT_FIELDS)
 
   if (error) {
@@ -92,7 +100,7 @@ export const updateGuest = async (
 ): Promise<Guest> => {
   const { data, error } = await supabase
     .from('guests')
-    .update(input)
+    .update(withoutUserId(input))
     .eq('id', id)
     .eq('details_updated_at', expectedVersion)
     .select(GUEST_SELECT_FIELDS)

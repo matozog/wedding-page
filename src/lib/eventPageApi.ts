@@ -68,6 +68,15 @@ export const setEventSectionVisibility = async (eventId: string, section: EventS
   }
 }
 
+// Zakończenie wydarzenia (true) albo ponowne otwarcie (false).
+export const setEventClosed = async (eventId: string, closed: boolean) => {
+  const { error } = await supabase.rpc('set_event_closed', { p_event_id: eventId, p_closed: closed })
+
+  if (error) {
+    throw error
+  }
+}
+
 // Cała kolejność sekcji (bez stopki) w jednym zapisie.
 export const setEventSectionOrder = async (eventId: string, order: readonly EventSectionKey[]) => {
   const { error } = await supabase.rpc('set_event_section_order', {

@@ -3,6 +3,7 @@ import { lazy, Suspense, useMemo } from 'react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { PhotoGallery } from '@/components/photos/PhotoGallery'
 import { AboutCoupleSection } from '@/components/sections/AboutCoupleSection'
+import { AttendanceSection } from '@/components/sections/AttendanceSection'
 import { ContactSection } from '@/components/sections/ContactSection'
 import { LocationMapSection } from '@/components/sections/LocationMapSection'
 import { SectionHeading } from '@/components/sections/SectionHeading'
@@ -99,6 +100,18 @@ export function SectionPreview({ page, section }: { page: EventPage; section: Ev
       return <SeatingPreview eventId={page.event.id} config={config} />
     case 'shopping':
       return <ShoppingListPreview config={config} />
+    case 'attendance':
+      return (
+        <AttendanceSection
+          header={config}
+          pendingText={config.content_body}
+          status="NONE"
+          sending={false}
+          error={null}
+          onRequest={noop}
+          onCancel={noop}
+        />
+      )
     case 'location':
       return <LocationMapSection header={config} locations={page.locations} />
     case 'contact':

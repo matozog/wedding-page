@@ -1,11 +1,13 @@
-import { ExternalLink, KeyRound } from 'lucide-react'
+import { ExternalLink, KeyRound, Lock, LockOpen } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { AccessCodeDialog } from '@/components/events/AccessCodeDialog'
-import { describeSaveError, fromDateTimeLocal, toDateTimeLocal } from '@/components/events/eventFormat'
+import { describeSaveError, formatEventDate, fromDateTimeLocal, toDateTimeLocal } from '@/components/events/eventFormat'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { Switch } from '@/components/ui/switch'
+import { setEventClosed } from '@/lib/eventPageApi'
 import { setAdminEventAccessCode, updateAdminEvent } from '@/lib/eventsAdminApi'
 import { setEventGuestSharing } from '@/lib/inviteLink'
 import { EVENT_LIMITS } from '@/types/adminEvent'
@@ -23,17 +25,27 @@ type GeneralSettingsProps = {
   event: EventPage['event']
   onSaved: (name: string, startsAt: string | null) => void
   onGuestSharingSaved: (enabled: boolean) => void
+  // closedAt - data zakończenia albo null po ponownym otwarciu.
+  onClosedSaved: (closedAt: string | null) => void
   onOpenPage: () => void
 }
 
 // Nazwa, data, kod dostępu, udostępnianie przez gości i podgląd strony.
-export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onOpenPage }: GeneralSettingsProps) {
+export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onClosedSaved, onOpenPage }: GeneralSettingsProps) {
   const id = useId()
   const busyRef = useRef(false)
   const [codeDialogOpen, setCodeDialogOpen] = useState(false)
   const sharingBusyRef = useRef(false)
   const [savingSharing, setSavingSharing] = useState(false)
   const [sharingError, setSharingError] = useState<string | null>(null)
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false)
+  const closed = event.closed_at !== null
+
+  // Błąd zostaje w oknie potwierdzenia (ConfirmDialog).
+  const toggleClosed = async () => {
+    await setEventClosed(event.id, !closed)
+    onClosedSaved(closed ? null : new Date().toISOString())
+  }
 
   const toggleGuestSharing = async (enabled: boolean) => {
     if (sharingBusyRef.current) return
@@ -143,6 +155,21 @@ export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onOpenPag
         <ErrorMessage message={sharingError} />
       </div>
 
+      <div className="flex flex-col gap-2 border-t pt-4">
+        <p className="font-medium text-foreground">{closed ? 'Wydarzenie zakończone' : 'Zakończenie wydarzenia'}</p>
+        <p className="text-xs text-muted-foreground">
+          {closed
+            ? `Zakończone ${formatEventDate(event.closed_at) ?? ''}. Goście nie mogą już potwierdzać ani wycofywać obecności; reszta strony działa jak dotąd.`
+            : 'Po zakończeniu goście nie mogą już potwierdzać ani wycofywać obecności. Zakończenie można cofnąć.'}
+        </p>
+        <div>
+          <Button type="button" variant="outline" onClick={() => setCloseDialogOpen(true)}>
+            {closed ? <LockOpen className="size-4" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}
+            {closed ? 'Otwórz ponownie' : 'Zakończ wydarzenie'}
+          </Button>
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={() => setCodeDialogOpen(true)}>
           <KeyRound className="size-4" aria-hidden="true" />
@@ -153,6 +180,20 @@ export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onOpenPag
           Otwórz stronę wydarzenia
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={closeDialogOpen}
+        onOpenChange={setCloseDialogOpen}
+        title={closed ? 'Otworzyć wydarzenie ponownie?' : 'Zakończyć wydarzenie?'}
+        description={
+          closed
+            ? 'Goście znowu będą mogli potwierdzać i wycofywać obecność.'
+            : 'Goście nie będą mogli już potwierdzać ani wycofywać obecności. Potwierdzenia zostają, a Ty dalej możesz je przypisywać i odpinać w panelu.'
+        }
+        confirmLabel={closed ? 'Otwórz ponownie' : 'Zakończ'}
+        errorMessage="Nie udało się zmienić stanu wydarzenia. Spróbuj ponownie."
+        onConfirm={toggleClosed}
+      />
 
       {codeDialogOpen && (
         <AccessCodeDialog

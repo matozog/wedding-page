@@ -16,6 +16,7 @@ import { GuestsManagementScreen } from '@/components/screens/GuestsManagementScr
 import { ManagementScreen } from '@/components/screens/ManagementScreen'
 import { NicknameScreen } from '@/components/screens/NicknameScreen'
 import { ShoppingManagementScreen } from '@/components/screens/ShoppingManagementScreen'
+import { AttendanceManagementScreen } from '@/components/screens/AttendanceManagementScreen'
 import type { OrganizerAccess } from '@/components/screens/OrganizerGate'
 import { useDocumentTheme } from '@/hooks/useDocumentTheme'
 import { useEventPage } from '@/hooks/useEventPage'
@@ -452,6 +453,20 @@ function App() {
                 nickname={nickname}
                 userId={userId}
                 canView={canEditGuestList}
+                error={sessionError}
+                onLogout={requestLeave}
+              />
+            }
+          />
+          <Route
+            path={ROUTES.managementAttendance}
+            element={
+              <AttendanceManagementScreen
+                eventId={session.id}
+                eventName={session.name}
+                nickname={nickname}
+                canView={canEditGuestList}
+                canEdit={canManage}
                 error={sessionError}
                 onLogout={requestLeave}
               />
