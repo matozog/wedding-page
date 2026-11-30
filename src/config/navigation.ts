@@ -14,7 +14,8 @@ export const SECTION_IDS = {
 
 export type SectionId = (typeof SECTION_IDS)[keyof typeof SECTION_IDS]
 
-// Kolejność odpowiada kolejności sekcji na stronie. key - sekcja w
+// Kolejność w menu i na stronie ustawia admin (event_sections.position) -
+// tu tylko identyfikatory i domyślne nazwy. key - sekcja w
 // konfiguracji wydarzenia (ukryte sekcje znikają też z menu), label -
 // nazwa w menu, gdy wydarzenie nie ma własnej (nav_label).
 export const SECTION_NAV_ITEMS: readonly { key: EventSectionKey; id: SectionId; label: string }[] = [

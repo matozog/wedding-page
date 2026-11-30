@@ -360,6 +360,7 @@ export type Database = {
           eyebrow: string | null;
           is_visible: boolean;
           nav_label: string | null;
+          position: number;
           section: Database["public"]["Enums"]["event_section"];
           title: string | null;
         };
@@ -372,6 +373,7 @@ export type Database = {
           eyebrow?: string | null;
           is_visible?: boolean;
           nav_label?: string | null;
+          position: number;
           section: Database["public"]["Enums"]["event_section"];
           title?: string | null;
         };
@@ -383,6 +385,7 @@ export type Database = {
           eyebrow?: string | null;
           is_visible?: boolean;
           nav_label?: string | null;
+          position?: number;
           section?: Database["public"]["Enums"]["event_section"];
           title?: string | null;
         };
@@ -1274,6 +1277,10 @@ export type Database = {
       };
       set_event_guest_sharing: {
         Args: { p_enabled: boolean; p_event_id: string };
+        Returns: undefined;
+      };
+      set_event_section_order: {
+        Args: { p_event_id: string; p_sections: Database["public"]["Enums"]["event_section"][] };
         Returns: undefined;
       };
       set_event_section_visibility: {

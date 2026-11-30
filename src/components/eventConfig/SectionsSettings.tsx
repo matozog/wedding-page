@@ -1,13 +1,16 @@
-import { ChevronDown } from 'lucide-react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { describeSaveError } from '@/components/events/eventFormat'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { Switch } from '@/components/ui/switch'
-import { setEventSectionVisibility } from '@/lib/eventPageApi'
+import { setEventSectionOrder, setEventSectionVisibility } from '@/lib/eventPageApi'
 import { cn } from '@/lib/utils'
 import {
   EVENT_SECTIONS,
+  moveSection,
+  sectionOrder,
+  withSectionOrder,
   type AboutFact,
   type EventContact,
   type EventLocation,
@@ -56,11 +59,16 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
   const eventId = page.event.id
   const [expanded, setExpanded] = useState<EventSectionKey | null>(null)
   const [savingKey, setSavingKey] = useState<EventSectionKey | null>(null)
+  // Przycisk przesunięcia, który ma dostać fokus po zmianie kolejności -
+  // przeniesiony w DOM element traci fokus, a przycisk na brzegu listy
+  // jest wyłączany.
+  const [focusAfterMove, setFocusAfterMove] = useState<{ key: EventSectionKey; direction: -1 | 1 } | null>(null)
   // Blokada drugiego zapisu bez wyłączania kontrolek - wyłączony przełącznik
   // straciłby fokus klawiatury.
   const savingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<SectionPreviewState | null>(null)
+  const order = useMemo(() => sectionOrder(page.sections), [page.sections])
   const aboutPhotos = useMemo(() => page.photos.filter((photo) => photo.section === 'couple'), [page.photos])
 
   const toggleVisibility = async (key: EventSectionKey, visible: boolean) => {
@@ -83,6 +91,40 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
       setSavingKey(null)
     }
   }
+
+  const moveButtonId = (key: EventSectionKey, direction: -1 | 1) => `${id}-${key}-${direction < 0 ? 'up' : 'down'}`
+
+  const move = async (key: EventSectionKey, direction: -1 | 1) => {
+    const next = moveSection(order, key, direction)
+    if (!next || savingRef.current) return
+    savingRef.current = true
+    setSavingKey(key)
+    setError(null)
+
+    try {
+      await setEventSectionOrder(eventId, next)
+      onChange((current) => ({ ...current, sections: withSectionOrder(current.sections, next) }))
+      setFocusAfterMove({ key, direction })
+    } catch (err) {
+      console.error(err)
+      setError(describeSaveError(err, 'Nie udało się zmienić kolejności sekcji.'))
+    } finally {
+      savingRef.current = false
+      setSavingKey(null)
+    }
+  }
+
+  useEffect(() => {
+    if (!focusAfterMove) return
+    const { key, direction } = focusAfterMove
+    const index = order.indexOf(key)
+    // Na brzegu listy fokus przechodzi na przycisk w drugą stronę.
+    const atEdge = direction < 0 ? index === 0 : index === order.length - 1
+    document.getElementById(moveButtonId(key, atEdge ? (-direction as -1 | 1) : direction))?.focus()
+    setFocusAfterMove(null)
+    // moveButtonId zależy tylko od id
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusAfterMove, order])
 
   // Zmiana strony po zapisie sekcji - ta sama dla podglądu (niezapisane
   // wartości formularza).
@@ -229,11 +271,19 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
         </div>
       )}
 
-      <ul className="flex flex-col divide-y rounded-lg border">
-        {EVENT_SECTIONS.map(({ key, label, configurable }) => {
-          const config = page.sections[key]
-          if (!config) return null
+      <p className="text-sm text-muted-foreground">
+        Kolejność na liście to kolejność sekcji na stronie i w menu. Stopka jest zawsze na końcu.
+      </p>
 
+      <ul className="flex flex-col divide-y rounded-lg border">
+        {[...order, 'footer' as const].map((key) => {
+          const config = page.sections[key]
+          const meta = EVENT_SECTIONS.find((item) => item.key === key)
+          if (!config || !meta) return null
+
+          const { label, configurable } = meta
+          const index = order.indexOf(key)
+          const movable = index >= 0
           const visible = config.is_visible
           const isOpen = expanded === key
           const panelId = `${id}-${key}-panel`
@@ -262,6 +312,38 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
                             : 'Widoczna · treść na razie stała'}
                   </p>
                 </div>
+                {movable && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      id={moveButtonId(key, -1)}
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      disabled={index === 0}
+                      aria-busy={savingKey === key}
+                      aria-label={`Przesuń wyżej: ${label}`}
+                      title="Przesuń wyżej"
+                      onClick={() => void move(key, -1)}
+                    >
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      id={moveButtonId(key, 1)}
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      disabled={index === order.length - 1}
+                      aria-busy={savingKey === key}
+                      aria-label={`Przesuń niżej: ${label}`}
+                      title="Przesuń niżej"
+                      onClick={() => void move(key, 1)}
+                    >
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                )}
                 {configurable && (
                   <Button
                     type="button"

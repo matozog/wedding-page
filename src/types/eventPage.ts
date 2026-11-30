@@ -21,6 +21,8 @@ export type SectionTexts = SectionHeader & {
 
 export type SectionConfig = SectionTexts & {
   section: EventSectionKey
+  // Kolejność na stronie i w menu (od 0). Stopka zawsze ostatnia.
+  position: number
   is_visible: boolean
 }
 
@@ -77,8 +79,9 @@ export type EventPage = {
   photos: PagePhoto[]
 }
 
-// Sekcje w kolejności strony. navLabel - nazwa w menu, gdy nie ustawiono
-// własnej; configurable - ma edytowalną treść.
+// Wszystkie sekcje (domyślna kolejność nowego wydarzenia - kolejność na
+// stronie ustawia admin, patrz sectionOrder). navLabel - nazwa w menu, gdy
+// nie ustawiono własnej; configurable - ma edytowalną treść.
 export const EVENT_SECTIONS: readonly {
   key: EventSectionKey
   label: string
@@ -94,6 +97,44 @@ export const EVENT_SECTIONS: readonly {
   { key: 'contact', label: 'Kontakt', navLabel: 'Kontakt', configurable: true },
   { key: 'footer', label: 'Stopka', navLabel: null, configurable: true },
 ]
+
+// Sekcje strony (bez stopki) w kolejności ustawionej w konfiguracji
+// wydarzenia (event_sections.position).
+export const sectionOrder = (sections: EventPage['sections']): EventSectionKey[] =>
+  Object.values(sections)
+    .filter((config) => config.section !== 'footer')
+    .sort((a, b) => a.position - b.position)
+    .map((config) => config.section)
+
+// Ta sama lista po przesunięciu sekcji o jedno miejsce (-1 wyżej, 1 niżej).
+// null - sekcja jest już na brzegu listy.
+export const moveSection = (
+  order: readonly EventSectionKey[],
+  key: EventSectionKey,
+  direction: -1 | 1
+): EventSectionKey[] | null => {
+  const from = order.indexOf(key)
+  const to = from + direction
+  if (from < 0 || to < 0 || to >= order.length) return null
+
+  const next = [...order]
+  next[from] = order[to]
+  next[to] = key
+  return next
+}
+
+// Pozycje sekcji po zmianie kolejności (stopka na końcu).
+export const withSectionOrder = (
+  sections: EventPage['sections'],
+  order: readonly EventSectionKey[]
+): EventPage['sections'] => {
+  const next = { ...sections }
+  order.forEach((key, index) => {
+    next[key] = { ...next[key], position: index }
+  })
+  if (next.footer) next.footer = { ...next.footer, position: order.length }
+  return next
+}
 
 // Te same limity co w bazie (20261125120000_event_page_config.sql).
 export const EVENT_PAGE_LIMITS = {

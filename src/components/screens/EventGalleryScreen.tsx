@@ -1,5 +1,5 @@
 import { Loader2, Share2, X } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 import { AboutCoupleSection } from '@/components/sections/AboutCoupleSection'
 import { ContactSection } from '@/components/sections/ContactSection'
 import { LocationMapSection } from '@/components/sections/LocationMapSection'
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { SECTION_IDS, SECTION_NAV_ITEMS } from '@/config/navigation'
 import { useSeatingPlan } from '@/hooks/useSeatingPlan'
-import type { EventPage, EventSectionKey } from '@/types/eventPage'
+import { sectionOrder, type EventPage, type EventSectionKey } from '@/types/eventPage'
 import type { Photo } from '@/types/photo'
 
 // Plan sali (Konva) w osobnym pliku - pobierany tylko, gdy sekcja jest na stronie.
@@ -111,13 +111,18 @@ export function EventGalleryScreen({
   const hasSeatingPlan = (seatingPlan !== null && seatingPlan.tables.length > 0) || seatingFailed
   const visible = useMemo(() => visibleSections(page, hasSeatingPlan), [page, hasSeatingPlan])
   const aboutPhotos = useMemo(() => page?.photos.filter((photo) => photo.section === 'couple') ?? [], [page])
+  // Kolejność sekcji ustawia admin w konfiguracji wydarzenia (stopka osobno).
+  const order = useMemo(() => (page ? sectionOrder(page.sections) : []), [page])
   const navItems = useMemo(
     () =>
-      SECTION_NAV_ITEMS.filter((item) => visible.has(item.key)).map((item) => ({
-        ...item,
-        label: page?.sections[item.key]?.nav_label ?? item.label,
-      })),
-    [page, visible]
+      order
+        .filter((key) => visible.has(key))
+        .flatMap((key) => SECTION_NAV_ITEMS.filter((item) => item.key === key))
+        .map((item) => ({
+          ...item,
+          label: page?.sections[item.key]?.nav_label ?? item.label,
+        })),
+    [order, page, visible]
   )
   const [shareOpen, setShareOpen] = useState(false)
   const navActions = useMemo<SectionNavAction[] | undefined>(
@@ -127,6 +132,66 @@ export function EventGalleryScreen({
         : undefined,
     [getShareLink]
   )
+
+
+  const renderSection = (page: EventPage, key: EventSectionKey) => {
+    switch (key) {
+      case 'gallery':
+        return (
+          <PhotoGallery
+            header={page.sections.gallery}
+            emptyText={page.sections.gallery.content_body}
+            photos={photos}
+            loading={loadingPhotos}
+            getPhotoUrl={getPhotoUrl}
+            canDeletePhoto={canDeletePhoto}
+            onDeletePhoto={onDeletePhoto}
+          />
+        )
+      case 'couple':
+        return <AboutCoupleSection config={page.sections.couple} facts={page.facts} photos={aboutPhotos} />
+      case 'schedule':
+        return <WeddingScheduleSection header={page.sections.schedule} items={page.schedule} />
+      case 'seating':
+        return seatingFailed ? (
+          <section
+            id={SECTION_IDS.seating}
+            className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-14"
+            role="alert"
+          >
+            <ErrorMessage message="Nie udało się wczytać planu sali." />
+            <Button type="button" variant="outline" onClick={retrySeating}>
+              Spróbuj ponownie
+            </Button>
+          </section>
+        ) : seatingPlan ? (
+          <Suspense fallback={null}>
+            <SeatingPlanSection
+              header={page.sections.seating}
+              hint={page.sections.seating.content_body}
+              plan={seatingPlan}
+            />
+          </Suspense>
+        ) : null
+      case 'shopping':
+        return (
+          <ShoppingListSection
+            eventId={page.event.id}
+            header={page.sections.shopping}
+            emptyText={page.sections.shopping.content_body}
+            userId={userId}
+            isOrganizer={isOrganizer}
+            refreshKey={listRefreshKey}
+          />
+        )
+      case 'location':
+        return <LocationMapSection header={page.sections.location} locations={page.locations} />
+      case 'contact':
+        return <ContactSection header={page.sections.contact} contacts={page.contacts} />
+      default:
+        return null
+    }
+  }
 
   return (
     <div className="min-h-svh bg-background">
@@ -144,58 +209,9 @@ export function EventGalleryScreen({
       />
 
       {page ? (
-        <>
-          {visible.has('gallery') && (
-            <PhotoGallery
-              header={page.sections.gallery}
-              emptyText={page.sections.gallery.content_body}
-              photos={photos}
-              loading={loadingPhotos}
-              getPhotoUrl={getPhotoUrl}
-              canDeletePhoto={canDeletePhoto}
-              onDeletePhoto={onDeletePhoto}
-            />
-          )}
-          {visible.has('couple') && (
-            <AboutCoupleSection
-              config={page.sections.couple}
-              facts={page.facts}
-              photos={aboutPhotos}
-            />
-          )}
-          {visible.has('schedule') && (
-            <WeddingScheduleSection header={page.sections.schedule} items={page.schedule} />
-          )}
-          {visible.has('seating') && seatingFailed && (
-            <section id={SECTION_IDS.seating} className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-14" role="alert">
-              <ErrorMessage message="Nie udało się wczytać planu sali." />
-              <Button type="button" variant="outline" onClick={retrySeating}>
-                Spróbuj ponownie
-              </Button>
-            </section>
-          )}
-          {visible.has('seating') && seatingPlan && (
-            <Suspense fallback={null}>
-              <SeatingPlanSection
-                header={page.sections.seating}
-                hint={page.sections.seating.content_body}
-                plan={seatingPlan}
-              />
-            </Suspense>
-          )}
-          {visible.has('shopping') && (
-            <ShoppingListSection
-              eventId={page.event.id}
-              header={page.sections.shopping}
-              emptyText={page.sections.shopping.content_body}
-              userId={userId}
-              isOrganizer={isOrganizer}
-              refreshKey={listRefreshKey}
-            />
-          )}
-          {visible.has('location') && <LocationMapSection header={page.sections.location} locations={page.locations} />}
-          {visible.has('contact') && <ContactSection header={page.sections.contact} contacts={page.contacts} />}
-        </>
+        order
+          .filter((key) => visible.has(key))
+          .map((key) => <Fragment key={key}>{renderSection(page, key)}</Fragment>)
       ) : pageNotFound ? (
         <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-24 text-center">
           <p className="font-serif text-2xl text-foreground">Nie masz dostępu do tego wydarzenia</p>

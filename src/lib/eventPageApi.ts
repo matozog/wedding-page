@@ -68,6 +68,18 @@ export const setEventSectionVisibility = async (eventId: string, section: EventS
   }
 }
 
+// Cała kolejność sekcji (bez stopki) w jednym zapisie.
+export const setEventSectionOrder = async (eventId: string, order: readonly EventSectionKey[]) => {
+  const { error } = await supabase.rpc('set_event_section_order', {
+    p_event_id: eventId,
+    p_sections: [...order],
+  })
+
+  if (error) {
+    throw error
+  }
+}
+
 // Listy sekcji, które je mają (p_items w save_event_section).
 export type SectionItems = {
   schedule: ScheduleItem[]
