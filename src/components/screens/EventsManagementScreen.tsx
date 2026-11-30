@@ -31,6 +31,7 @@ export function EventsManagementScreen({
         error={access.error}
         breadcrumbs={[{ label: 'Wydarzenia' }]}
         showEventLink={currentEventId !== null}
+        showEventsLink={false}
         onLogout={access.onLogout}
       >
         <EventsPanel

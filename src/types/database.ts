@@ -1204,6 +1204,7 @@ export type Database = {
       normalize_access_code: { Args: { p_code: string }; Returns: string };
       remove_member: { Args: { p_event_id: string; p_user_id: string }; Returns: undefined };
       require_display_name: { Args: { p_display_name: string }; Returns: string };
+      require_event_admin: { Args: { p_event_id: string }; Returns: undefined };
       require_event_name: { Args: { p_name: string }; Returns: string };
       require_free_access_code: {
         Args: { p_access_code: string; p_except_event_id: string };

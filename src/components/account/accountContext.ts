@@ -6,6 +6,8 @@ import { createContext, useContext } from 'react'
 export type AccountContextValue = {
   // Konto anonimowe (pseudonim) - "Wyjdź" zamiast "Wyloguj".
   isAnonymous: boolean
+  // Super admin - w panelu zarządzania widzi przejście do listy wydarzeń.
+  isSuperAdmin: boolean
   // Otwiera okno zmiany pseudonimu.
   onChangeNickname: () => void
   // Konto anonimowe - okno przejścia na konto Google (połączenie lub

@@ -4,9 +4,10 @@ import { PHOTOS_BUCKET } from './constants'
 import { getErrorCode } from './eventApi'
 import { supabase } from './supabase'
 
-// Zarządzanie wszystkimi wydarzeniami - tylko super admin
-// (profiles.is_platform_admin). Każde RPC sprawdza uprawnienie w bazie
-// i zwraca PT403 dla pozostałych.
+// Zarządzanie wszystkimi wydarzeniami - super admin
+// (profiles.is_platform_admin). Wyjątek: update_event i set_event_access_code
+// może wywołać też ADMIN danego wydarzenia (konfiguracja wydarzenia). Każde
+// RPC sprawdza uprawnienie w bazie i zwraca PT403 dla pozostałych.
 
 export const ACCESS_CODE_TAKEN_ERROR_CODE = 'PT409'
 

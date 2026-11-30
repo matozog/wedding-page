@@ -14,7 +14,7 @@ import { PHOTOS_BUCKET } from './constants'
 import { supabase } from './supabase'
 
 // Konfiguracja strony wydarzenia. Odczyt - członkowie wydarzenia (RLS),
-// zapis - tylko super admin (każde RPC sprawdza to w bazie).
+// zapis - ADMIN wydarzenia i super admin (każde RPC sprawdza to w bazie).
 
 type RawEventPage = Omit<EventPage, 'sections' | 'event'> & {
   event: Omit<EventPage['event'], 'theme' | 'theme_colors'> & { theme: string; theme_colors: unknown }

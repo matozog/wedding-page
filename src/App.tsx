@@ -9,6 +9,7 @@ import type { SectionNavLink } from '@/components/layout/SectionNav'
 import { CodeEntryScreen } from '@/components/screens/CodeEntryScreen'
 import { EventConfigScreen } from '@/components/screens/EventConfigScreen'
 import { EventGalleryScreen } from '@/components/screens/EventGalleryScreen'
+import { EventSettingsScreen } from '@/components/screens/EventSettingsScreen'
 import { EventsManagementScreen } from '@/components/screens/EventsManagementScreen'
 import { ExpensesManagementScreen } from '@/components/screens/ExpensesManagementScreen'
 import { GuestsManagementScreen } from '@/components/screens/GuestsManagementScreen'
@@ -93,7 +94,8 @@ function App() {
   const role = session?.role ?? null
 
   // Konfiguracja strony wybranego wydarzenia (sekcje, treści, motyw).
-  const { page, setPage, error: pageError, notFound: pageNotFound, reload: reloadPage } = useEventPage(eventId)
+  const pageState = useEventPage(eventId)
+  const { page, setPage, error: pageError, notFound: pageNotFound, reload: reloadPage } = pageState
 
   // Po powrocie z panelu organizatora (tam konfigurację można zmienić)
   // wczytujemy ją ponownie.
@@ -225,14 +227,8 @@ function App() {
     return fetchMyInviteUrl(eventId)
   }, [eventId])
 
-  const handleEnterEvent = useCallback(
-    (event: EventPreview) => {
-      enterEvent(event)
-      navigate(ROUTES.management)
-    },
-    [enterEvent, navigate]
-  )
-
+  // "Wejdź" na liście wydarzeń i "Otwórz stronę wydarzenia" w konfiguracji -
+  // strona wydarzenia (zarządzanie jest z niej o jedno kliknięcie).
   const handleOpenEventPage = useCallback(
     (event: EventPreview) => {
       enterEvent(event)
@@ -272,6 +268,7 @@ function App() {
       hasNickname
         ? {
             isAnonymous,
+            isSuperAdmin,
             onChangeNickname: () => setNicknameOpen(true),
             onSwitchAccount: () => {
               // Stary komunikat (np. nieudane połączenie z Google) znika.
@@ -280,7 +277,7 @@ function App() {
             },
           }
         : null,
-    [hasNickname, isAnonymous, setSessionError]
+    [hasNickname, isAnonymous, isSuperAdmin, setSessionError]
   )
 
   const organizerAccess: OrganizerAccess = {
@@ -304,7 +301,7 @@ function App() {
           access={organizerAccess}
           currentEventId={eventId}
           startTheme={startTheme}
-          onEnter={handleEnterEvent}
+          onEnter={handleOpenEventPage}
           onEventChanged={syncEventChange}
           onStartThemeSaved={updateStartTheme}
         />
@@ -381,6 +378,23 @@ function App() {
                 canView={canOpenManagement}
                 canManage={canManage}
                 error={sessionError}
+                onLogout={requestLeave}
+              />
+            }
+          />
+          <Route
+            path={ROUTES.managementConfig}
+            element={
+              <EventSettingsScreen
+                eventId={session.id}
+                eventName={session.name}
+                nickname={nickname}
+                canView={canManage}
+                error={sessionError}
+                pageState={{ ...pageState, page: page?.event.id === session.id ? page : null }}
+                onOpenPage={() => navigate(ROUTES.home)}
+                onEventChanged={syncEventChange}
+                onThemeSaved={handleThemeSaved}
                 onLogout={requestLeave}
               />
             }

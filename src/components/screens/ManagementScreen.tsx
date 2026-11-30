@@ -1,4 +1,4 @@
-import { ChevronRight, LayoutGrid, ShoppingBasket, Users, Wallet } from 'lucide-react'
+import { ChevronRight, LayoutGrid, Settings2, ShoppingBasket, Users, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ManagementLayout } from '@/components/layout/ManagementLayout'
@@ -17,7 +17,7 @@ type ManagementScreenProps = {
   eventName: string
   nickname: string
   canView: boolean
-  // tylko ADMIN - wydatki
+  // tylko ADMIN - wydatki i konfiguracja strony
   canManage: boolean
   error: string | null
   onLogout: () => void
@@ -143,6 +143,15 @@ export function ManagementScreen({
             title="Wydatki"
             description="Koszty, zadatki i terminy płatności, budżet wg kategorii."
             summary={expenseSummary}
+          />
+        )}
+        {canManage && (
+          <ManagementTile
+            to={ROUTES.managementConfig}
+            icon={<Settings2 className="size-5" aria-hidden="true" />}
+            title="Konfiguracja strony"
+            description="Nazwa, data, kod dostępu, wygląd i treści sekcji strony wydarzenia."
+            summary="Przejdź do ustawień"
           />
         )}
       </div>

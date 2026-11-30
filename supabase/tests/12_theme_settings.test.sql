@@ -76,9 +76,13 @@ select throws_ok(format($$select public.set_event_theme(%L, 'neon')$$, :'ev'), '
 select ok((select (public.get_event_page(:'ev') -> 'event' -> 'theme_colors' ->> 'primary') = '#c08040'), 'get_event_page returns colours');
 
 select pg_temp.act_as(:B);
-select throws_ok(format($$select public.set_event_theme(%L, 'sand')$$, :'ev'), 'PT403', null, 'event ADMIN cannot set theme');
+select lives_ok(format($$select public.set_event_theme(%L, 'sand', '{"accent":"#112233"}')$$, :'ev'), 'event ADMIN sets own event theme');
+select ok((select theme = 'sand' and theme_colors = '{"accent":"#112233"}' from public.events where id = :'ev'), 'event ADMIN theme saved');
+-- G is not a member yet (joins below)
+select pg_temp.act_as(:G);
+select throws_ok(format($$select public.set_event_theme(%L, 'navy')$$, :'ev'), 'PT403', null, 'non-member cannot set theme');
 select pg_temp.act_as(:S);
-select ok((select theme = 'forest' and theme_colors is not null from public.events where id = :'ev'), 'theme unchanged after denied call');
+select ok((select theme = 'sand' from public.events where id = :'ev'), 'theme unchanged after denied call');
 
 select public.set_event_theme(:'ev', 'forest');
 select ok((select theme_colors is null from public.events where id = :'ev'), 'palette only clears colours');

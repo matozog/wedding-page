@@ -2,8 +2,8 @@
 -- Event page configuration - theme, sections, lists, about facts, page photos.
 -- Run: npx supabase test db   (local stack, everything rolled back)
 --
--- Actors: S = super admin, B = ADMIN of the event only, G = anonymous guest,
--- O = Google account in another event.
+-- Actors: S = super admin, B = ADMIN of the event only, E = EDITOR of the
+-- event, G = anonymous guest, O = Google account in another event.
 -- =============================================================================
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -30,13 +30,15 @@ insert into auth.users (id, instance_id, aud, role, email, is_anonymous, raw_use
   ('00000000-0000-0000-0000-00000000008a', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'super@example.com', false, '{"full_name":"Super"}'),
   ('00000000-0000-0000-0000-00000000008b', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'para@example.com', false, '{"full_name":"Para"}'),
   ('00000000-0000-0000-0000-00000000008c', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', null, true, '{"name":"Gość"}'),
-  ('00000000-0000-0000-0000-00000000008d', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'inny@example.com', false, '{"full_name":"Inny"}');
+  ('00000000-0000-0000-0000-00000000008d', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'inny@example.com', false, '{"full_name":"Inny"}'),
+  ('00000000-0000-0000-0000-00000000008e', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'edytor@example.com', false, '{"full_name":"Edytor"}');
 update public.profiles set is_platform_admin = true where id = '00000000-0000-0000-0000-00000000008a';
 
 \set S '''00000000-0000-0000-0000-00000000008a'''
 \set B '''00000000-0000-0000-0000-00000000008b'''
 \set G '''00000000-0000-0000-0000-00000000008c'''
 \set O '''00000000-0000-0000-0000-00000000008d'''
+\set E '''00000000-0000-0000-0000-00000000008e'''
 
 -- privileges ----------------------------------------------------------------------
 select ok(not has_function_privilege('anon', 'public.get_event_page(uuid)', 'execute'), 'anon cannot read page config');
@@ -46,7 +48,7 @@ select ok(not has_table_privilege('authenticated', 'public.event_sections', 'upd
 select ok(not has_table_privilege('authenticated', 'public.event_schedule_items', 'insert'), 'no direct INSERT on schedule');
 select ok(not has_table_privilege('authenticated', 'public.event_page_photos', 'insert'), 'no direct INSERT on page photos');
 select ok(exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
-                  and policyname = 'Only super admin touches the page folder' and permissive = 'RESTRICTIVE'),
+                  and policyname = 'Only event admins touch the page folder' and permissive = 'RESTRICTIVE'),
           'restrictive delete policy guards the page folder');
 
 -- setup -------------------------------------------------------------------------------
@@ -58,10 +60,13 @@ select pg_temp.act_as(:B);
 select count(*) from public.join_event('kod-uro1') \g /dev/null
 select pg_temp.act_as(:G);
 select count(*) from public.join_event('kod-uro1') \g /dev/null
+select pg_temp.act_as(:E);
+select count(*) from public.join_event('kod-uro1') \g /dev/null
 select pg_temp.act_as(:O);
 select count(*) from public.join_event('kod-inn2') \g /dev/null
 select pg_temp.act_as(:S);
 select public.set_member_role(:'ev', :B, 'ADMIN');
+select public.set_member_role(:'ev', :E, 'EDITOR');
 
 -- defaults ----------------------------------------------------------------------------
 select ok((select count(*) = 8 from public.event_sections where event_id = :'ev'), 'new event gets 8 sections (footer included)');
@@ -160,15 +165,42 @@ select ok((select public.get_event_page(:'ev') -> 'photos' -> 0 ->> 'alt_text' =
 select ok((select count(*) = 1 from storage.objects where bucket_id = 'photos' and name = :'ev' || '/page/a.jpg'), 'guest can see the page photo file');
 select ok((select public.get_event_page(:'ev2') is null), 'guest gets nothing for another event');
 
--- nobody else writes ------------------------------------------------------------------
+-- event ADMIN configures own event -------------------------------------------------
 select pg_temp.act_as(:B);
-select throws_ok(format($$select public.set_event_theme(%L, 'navy')$$, :'ev'), 'PT403', null, 'event ADMIN cannot set theme');
-select throws_ok(format($$select public.set_event_section_visibility(%L, 'gallery', false)$$, :'ev'), 'PT403', null, 'event ADMIN cannot hide sections');
-select throws_ok(format($$select public.save_event_section(%L, 'schedule', '{}'::jsonb, '[]'::jsonb)$$, :'ev'), 'PT403', null, 'event ADMIN cannot save sections');
-select throws_ok(format($$select public.add_event_page_photo(%L, 'couple', %L)$$, :'ev', :'ev' || '/page/a.jpg'), 'PT403', null, 'event ADMIN cannot add page photos');
-select throws_ok(format($$select public.delete_event_page_photo(%L)$$, :'photo_a'), 'PT403', null, 'event ADMIN cannot delete page photos');
-select pg_temp.expect_error(format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ev' || '/page/hack.jpg'), 'event ADMIN cannot upload into the page folder');
+select lives_ok(format($$select public.set_event_theme(%L, 'navy')$$, :'ev'), 'event ADMIN sets theme');
+select ok((select theme = 'navy' from public.events where id = :'ev'), 'event ADMIN theme saved');
+select lives_ok(format($$select public.set_event_theme(%L, 'midnight')$$, :'ev'), 'event ADMIN restores theme');
+select lives_ok(format($$select public.set_event_section_visibility(%L, 'gallery', false)$$, :'ev'), 'event ADMIN hides a section');
+select ok((select not is_visible from public.event_sections where event_id = :'ev' and section = 'gallery'), 'event ADMIN visibility saved');
+select lives_ok(format($$select public.set_event_section_visibility(%L, 'gallery', true)$$, :'ev'), 'event ADMIN shows the section again');
+select lives_ok(format($$select public.save_event_section(%L, 'contact', %L::jsonb, %L::jsonb)$$, :'ev',
+  '{"title":"Kontakt"}', '[{"name":"Ania","phone":"123"}]'), 'event ADMIN saves a section with its list');
+select ok((select count(*) = 1 from public.event_contacts where event_id = :'ev'), 'event ADMIN list saved');
+select lives_ok(format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ev' || '/page/c.jpg'), 'event ADMIN uploads into own page folder');
+select public.add_event_page_photo(:'ev', 'couple', :'ev' || '/page/c.jpg') as photo_c \gset
+select ok((select count(*) = 2 from public.event_page_photos where event_id = :'ev'), 'event ADMIN adds a page photo');
+select lives_ok(format($$select public.save_event_page_photos(%L, 'couple', %L::jsonb)$$, :'ev',
+  json_build_array(json_build_object('id', :'photo_c'), json_build_object('id', :'photo_a', 'alt_text', 'Nowy opis'))), 'event ADMIN reorders page photos');
+select ok((select public.delete_event_page_photo(:'photo_c') = :'ev' || '/page/c.jpg'), 'event ADMIN deletes a page photo');
 select pg_temp.expect_error(format($$update public.event_sections set is_visible = false where event_id = %L$$, :'ev'), 'event ADMIN cannot update sections directly');
+
+-- ... but not another event
+select throws_ok(format($$select public.set_event_theme(%L, 'navy')$$, :'ev2'), 'PT403', null, 'event ADMIN cannot set another event''s theme');
+select throws_ok(format($$select public.set_event_section_visibility(%L, 'gallery', false)$$, :'ev2'), 'PT403', null, 'event ADMIN cannot hide another event''s sections');
+select throws_ok(format($$select public.save_event_section(%L, 'schedule', '{}'::jsonb, '[]'::jsonb)$$, :'ev2'), 'PT403', null, 'event ADMIN cannot save another event''s sections');
+select throws_ok(format($$select public.add_event_page_photo(%L, 'couple', %L)$$, :'ev2', :'ev2' || '/page/x.jpg'), 'PT403', null, 'event ADMIN cannot add photos to another event');
+select pg_temp.expect_error(format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ev2' || '/page/hack.jpg'), 'event ADMIN cannot upload into another event''s page folder');
+select throws_ok($$select public.delete_event_page_photo('00000000-0000-0000-0000-000000000999')$$, 'PT403', null, 'event ADMIN gets PT403 for a missing photo');
+
+-- nobody else writes ------------------------------------------------------------------
+select pg_temp.act_as(:E);
+select throws_ok(format($$select public.set_event_theme(%L, 'navy')$$, :'ev'), 'PT403', null, 'EDITOR cannot set theme');
+select throws_ok(format($$select public.set_event_section_visibility(%L, 'gallery', false)$$, :'ev'), 'PT403', null, 'EDITOR cannot hide sections');
+select throws_ok(format($$select public.save_event_section(%L, 'schedule', '{}'::jsonb, '[]'::jsonb)$$, :'ev'), 'PT403', null, 'EDITOR cannot save sections');
+select throws_ok(format($$select public.add_event_page_photo(%L, 'couple', %L)$$, :'ev', :'ev' || '/page/a.jpg'), 'PT403', null, 'EDITOR cannot add page photos');
+select throws_ok(format($$select public.save_event_page_photos(%L, 'couple', '[]'::jsonb)$$, :'ev'), 'PT403', null, 'EDITOR cannot reorder page photos');
+select throws_ok(format($$select public.delete_event_page_photo(%L)$$, :'photo_a'), 'PT403', null, 'EDITOR cannot delete page photos');
+select pg_temp.expect_error(format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ev' || '/page/hack.jpg'), 'EDITOR cannot upload into the page folder');
 
 select pg_temp.act_as(:G);
 select throws_ok(format($$select public.save_event_section(%L, 'contact', '{}'::jsonb, '[]'::jsonb)$$, :'ev'), 'PT403', null, 'guest cannot save contacts');

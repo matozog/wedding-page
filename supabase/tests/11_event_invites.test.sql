@@ -127,7 +127,9 @@ select is((select count(*)::int from public.join_event_by_invite('zzzzzzzzzzzzzz
 
 -- guest sharing switch -------------------------------------------------------------
 select pg_temp.act_as(:B);
-select throws_ok(format($$select public.set_event_guest_sharing(%L, false)$$, :'ev'), 'PT403', null, 'event ADMIN cannot flip the switch');
+select lives_ok(format($$select public.set_event_guest_sharing(%L, true)$$, :'ev'), 'event ADMIN flips the switch');
+select pg_temp.act_as(:E);
+select throws_ok(format($$select public.set_event_guest_sharing(%L, false)$$, :'ev'), 'PT403', null, 'EDITOR cannot flip the switch');
 
 select pg_temp.act_as(:A);
 select public.set_event_guest_sharing(:'ev', false);

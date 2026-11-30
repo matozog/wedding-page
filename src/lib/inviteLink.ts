@@ -38,7 +38,7 @@ export const fetchMyInviteUrl = async (eventId: string): Promise<string> => {
   return buildInviteUrl(data)
 }
 
-// Włącznik udostępniania przez gości (super admin).
+// Włącznik udostępniania przez gości (ADMIN wydarzenia i super admin).
 export const setEventGuestSharing = async (eventId: string, enabled: boolean) => {
   const { error } = await supabase.rpc('set_event_guest_sharing', {
     p_event_id: eventId,

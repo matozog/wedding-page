@@ -105,7 +105,9 @@ select ok((select created_by = :S from public.event_shopping_items where name = 
 
 -- settings ----------------------------------------------------------------------------
 select pg_temp.act_as(:D);
-select throws_ok(format($$select public.save_shopping_section(%L, '{}'::jsonb, '{}'::jsonb)$$, :'ev'), 'PT403', null, 'event ADMIN cannot change settings');
+select lives_ok(format($$select public.save_shopping_section(%L, '{}'::jsonb, '{}'::jsonb)$$, :'ev'), 'event ADMIN changes settings');
+select pg_temp.act_as(:E);
+select throws_ok(format($$select public.save_shopping_section(%L, '{}'::jsonb, '{}'::jsonb)$$, :'ev'), 'PT403', null, 'EDITOR cannot change settings');
 select pg_temp.act_as(:S);
 select lives_ok(format($$select public.save_shopping_section(%L, %L::jsonb, %L::jsonb)$$, :'ev',
   '{"title":" Co przynieść ","content_body":"Pusto"}', '{"show_quantity":true}'), 'super admin saves texts and settings');

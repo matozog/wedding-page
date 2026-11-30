@@ -92,8 +92,15 @@ select ok((select count(*) = 1 from public.check_event_code('NOWY-KOD9')), 'new 
 select pg_temp.act_as(:B);
 select throws_ok($$select * from public.list_events_admin()$$, 'PT403', null, 'event ADMIN cannot list all events');
 select throws_ok($$select public.create_event('Moje', 'kod-ddd4')$$, 'PT403', null, 'event ADMIN cannot create events');
-select throws_ok(format($$select public.update_event(%L, 'Zmiana', null)$$, :'ev'), 'PT403', null, 'event ADMIN cannot edit own event via update_event');
-select throws_ok(format($$select public.set_event_access_code(%L, 'kod-eee5')$$, :'ev'), 'PT403', null, 'event ADMIN cannot change the code');
+-- own event: name, date and access code are part of the event configuration
+select lives_ok(format($$select public.update_event(%L, 'Wesele A++', '2027-06-12 16:00+02')$$, :'ev'), 'event ADMIN edits own event via update_event');
+select ok((select name = 'Wesele A++' and starts_at is not null from public.events where id = :'ev'), 'event ADMIN change saved');
+select lives_ok(format($$select public.set_event_access_code(%L, 'kod-eee5')$$, :'ev'), 'event ADMIN changes own event code');
+select throws_ok(format($$select public.set_event_access_code(%L, 'kod-bbb2')$$, :'ev'), 'PT409', null, 'event ADMIN cannot take another event''s code');
+-- someone else's event
+select throws_ok(format($$select public.update_event(%L, 'Zmiana', null)$$, :'ev2'), 'PT403', null, 'event ADMIN cannot edit another event');
+select throws_ok(format($$select public.set_event_access_code(%L, 'kod-hhh8')$$, :'ev2'), 'PT403', null, 'event ADMIN cannot change another event''s code');
+select throws_ok($$select public.update_event('00000000-0000-0000-0000-000000000999', 'X', null)$$, 'PT403', null, 'event ADMIN gets PT403 for a missing event');
 select throws_ok(format($$select public.delete_event(%L)$$, :'ev'), 'PT403', null, 'event ADMIN cannot delete own event');
 select throws_ok(format($$select * from public.list_event_members_admin(%L)$$, :'ev'), 'PT403', null, 'event ADMIN cannot read member e-mails');
 select pg_temp.expect_error(format($$update public.events set name = 'x' where id = %L$$, :'ev'), 'event ADMIN cannot update events table directly');

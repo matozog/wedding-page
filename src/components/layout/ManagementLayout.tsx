@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, LogOut, ShieldAlert, UserPen } from 'lucide-react'
+import { ArrowLeft, CalendarCog, ChevronRight, LogOut, ShieldAlert, UserPen } from 'lucide-react'
 import { Fragment, useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAccount } from '@/components/account/accountContext'
@@ -24,6 +24,9 @@ type ManagementLayoutProps = {
   fillViewport?: boolean
   // Przycisk powrotu do strony wydarzenia - ukryty, gdy nie wybrano wydarzenia.
   showEventLink?: boolean
+  // Przycisk listy wydarzeń dla super admina - ukryty na stronach panelu
+  // organizatora (tam lista jest w ścieżce).
+  showEventsLink?: boolean
   onLogout: () => void
   children: ReactNode
 }
@@ -38,6 +41,7 @@ export function ManagementLayout({
   breadcrumbs,
   fillViewport = false,
   showEventLink = true,
+  showEventsLink = true,
   onLogout,
   children,
 }: ManagementLayoutProps) {
@@ -104,6 +108,14 @@ export function ManagementLayout({
             <LogOut className="size-4" />
             <span className="hidden sm:inline">{logoutLabel}</span>
           </Button>
+          {showEventsLink && account?.isSuperAdmin && (
+            <Button asChild variant="outline" size="sm">
+              <Link to={ROUTES.events} aria-label="Lista wydarzeń" title="Lista wydarzeń">
+                <CalendarCog className="size-4" />
+                <span className="hidden sm:inline">Wydarzenia</span>
+              </Link>
+            </Button>
+          )}
           {showEventLink && (
             <Button asChild variant="outline" size="sm">
               <Link to={ROUTES.home} aria-label="Wróć do strony wydarzenia" title="Wróć do strony wydarzenia">
