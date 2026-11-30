@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { FieldErrors, FieldValues, Path, UseFormRegister, UseFormRegisterReturn } from 'react-hook-form'
 import { FormField } from '@/components/expenses/formField'
@@ -215,11 +215,14 @@ export function FormFooter({
   saved,
   submitting,
   label = 'Zapisz',
+  onPreview,
 }: {
   error?: string
   saved: boolean
   submitting: boolean
   label?: string
+  // Podgląd sekcji z bieżącymi (także niezapisanymi) wartościami formularza.
+  onPreview?: () => void
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -228,10 +231,16 @@ export function FormFooter({
           <ErrorMessage message={error} />
         </div>
       )}
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <p role="status" className="text-sm text-muted-foreground">
           {saved ? 'Zapisano zmiany.' : ''}
         </p>
+        {onPreview && (
+          <Button type="button" variant="outline" onClick={onPreview}>
+            <Eye className="size-4" aria-hidden="true" />
+            Podgląd
+          </Button>
+        )}
         <Button type="submit" disabled={submitting}>
           {submitting ? 'Zapisywanie…' : label}
         </Button>

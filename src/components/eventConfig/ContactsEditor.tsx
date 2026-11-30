@@ -20,18 +20,28 @@ type ContactsEditorProps = {
   config: SectionConfig
   contacts: readonly EventContact[]
   onSaved: (texts: SectionTexts, contacts: EventContact[]) => void
+  onPreview: (texts: SectionTexts, contacts: EventContact[]) => void
 }
 
 const EMPTY_CONTACT: ContactFormItem = { label: '', name: '', email: '', phone: '' }
 
+const contactsFromForm = (values: ContactsFormValues): EventContact[] =>
+  values.items.map((item) => ({
+    label: orNull(item.label),
+    name: orNull(item.name),
+    email: orNull(item.email)?.toLowerCase() ?? null,
+    phone: orNull(item.phone),
+  }))
+
 // Kontakt: nagłówek sekcji, opis i osoby (etykieta, imię, e-mail, telefon).
-export function ContactsEditor({ eventId, config, contacts, onSaved }: ContactsEditorProps) {
+export function ContactsEditor({ eventId, config, contacts, onSaved, onPreview }: ContactsEditorProps) {
   const id = useId()
   const busyRef = useRef(false)
   const {
     register,
     control,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -56,12 +66,7 @@ export function ContactsEditor({ eventId, config, contacts, onSaved }: ContactsE
     busyRef.current = true
 
     const nextTexts = textsFromForm(values)
-    const nextContacts: EventContact[] = values.items.map((item) => ({
-      label: orNull(item.label),
-      name: orNull(item.name),
-      email: orNull(item.email)?.toLowerCase() ?? null,
-      phone: orNull(item.phone),
-    }))
+    const nextContacts = contactsFromForm(values)
 
     try {
       await saveEventSection(eventId, 'contact', nextTexts, nextContacts)
@@ -177,6 +182,10 @@ export function ContactsEditor({ eventId, config, contacts, onSaved }: ContactsE
         error={errors.root?.message}
         saved={saved}
         submitting={isSubmitting}
+        onPreview={() => {
+          const values = getValues()
+          onPreview(textsFromForm(values), contactsFromForm(values))
+        }}
       />
     </form>
   )

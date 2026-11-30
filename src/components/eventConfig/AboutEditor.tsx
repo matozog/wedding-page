@@ -25,19 +25,24 @@ type AboutEditorProps = {
   config: SectionConfig
   facts: readonly AboutFact[]
   onSaved: (texts: SectionTexts, facts: AboutFact[]) => void
+  onPreview: (texts: SectionTexts, facts: AboutFact[]) => void
 }
 
 const EMPTY_FACT = { label: '', value: '' }
 
+const factsFromForm = (values: AboutFormValues): AboutFact[] =>
+  values.items.map((item) => ({ label: item.label.trim(), value: item.value.trim() }))
+
 // "O nas": nagłówek sekcji, nagłówek karty, historia i krótkie informacje.
 // Zdjęcia - osobno (PagePhotosManager), bo zapisują się od razu.
-export function AboutEditor({ eventId, config, facts, onSaved }: AboutEditorProps) {
+export function AboutEditor({ eventId, config, facts, onSaved, onPreview }: AboutEditorProps) {
   const id = useId()
   const busyRef = useRef(false)
   const {
     register,
     control,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -54,7 +59,7 @@ export function AboutEditor({ eventId, config, facts, onSaved }: AboutEditorProp
     busyRef.current = true
 
     const texts = textsFromForm(values)
-    const nextFacts = values.items.map((item) => ({ label: item.label.trim(), value: item.value.trim() }))
+    const nextFacts = factsFromForm(values)
 
     try {
       await saveEventSection(eventId, 'couple', texts, nextFacts)
@@ -152,7 +157,15 @@ export function AboutEditor({ eventId, config, facts, onSaved }: AboutEditorProp
         {atLimit && <p className="text-xs text-muted-foreground">Maksymalnie {EVENT_PAGE_LIMITS.facts} informacje.</p>}
       </fieldset>
 
-      <FormFooter error={errors.root?.message} saved={saved} submitting={isSubmitting} />
+      <FormFooter
+        error={errors.root?.message}
+        saved={saved}
+        submitting={isSubmitting}
+        onPreview={() => {
+          const values = getValues()
+          onPreview(textsFromForm(values), factsFromForm(values))
+        }}
+      />
     </form>
   )
 }

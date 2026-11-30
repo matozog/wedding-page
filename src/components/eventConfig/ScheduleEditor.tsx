@@ -18,18 +18,27 @@ type ScheduleEditorProps = {
   config: SectionConfig
   items: readonly ScheduleItem[]
   onSaved: (texts: SectionTexts, items: ScheduleItem[]) => void
+  onPreview: (texts: SectionTexts, items: ScheduleItem[]) => void
 }
 
 const EMPTY_ITEM = { time: '', title: '', description: '' }
 
+const itemsFromForm = (values: ScheduleFormValues): ScheduleItem[] =>
+  values.items.map((item) => ({
+    time_label: orNull(item.time),
+    title: item.title.trim(),
+    description: orNull(item.description),
+  }))
+
 // Plan wydarzenia: nagłówek sekcji i punkty (godzina, tytuł, opis).
-export function ScheduleEditor({ eventId, config, items, onSaved }: ScheduleEditorProps) {
+export function ScheduleEditor({ eventId, config, items, onSaved, onPreview }: ScheduleEditorProps) {
   const id = useId()
   const busyRef = useRef(false)
   const {
     register,
     control,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -53,11 +62,7 @@ export function ScheduleEditor({ eventId, config, items, onSaved }: ScheduleEdit
     busyRef.current = true
 
     const nextTexts = textsFromForm(values)
-    const nextItems: ScheduleItem[] = values.items.map((item) => ({
-      time_label: orNull(item.time),
-      title: item.title.trim(),
-      description: orNull(item.description),
-    }))
+    const nextItems = itemsFromForm(values)
 
     try {
       await saveEventSection(eventId, 'schedule', nextTexts, nextItems)
@@ -157,6 +162,10 @@ export function ScheduleEditor({ eventId, config, items, onSaved }: ScheduleEdit
         error={errors.root?.message}
         saved={saved}
         submitting={isSubmitting}
+        onPreview={() => {
+          const values = getValues()
+          onPreview(textsFromForm(values), itemsFromForm(values))
+        }}
       />
     </form>
   )

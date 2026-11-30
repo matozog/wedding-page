@@ -6,12 +6,22 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { Switch } from '@/components/ui/switch'
 import { setEventSectionVisibility } from '@/lib/eventPageApi'
 import { cn } from '@/lib/utils'
-import { EVENT_SECTIONS, type EventPage, type EventSectionKey, type SectionTexts } from '@/types/eventPage'
+import {
+  EVENT_SECTIONS,
+  type AboutFact,
+  type EventContact,
+  type EventLocation,
+  type EventPage,
+  type EventSectionKey,
+  type ScheduleItem,
+  type SectionTexts,
+} from '@/types/eventPage'
 import { AboutEditor } from './AboutEditor'
 import { ContactsEditor } from './ContactsEditor'
 import { LocationsEditor } from './LocationsEditor'
 import { PagePhotosManager } from './PagePhotosManager'
 import { ScheduleEditor } from './ScheduleEditor'
+import { SectionPreviewDialog, type SectionPreviewState } from './SectionPreviewDialog'
 import { ShoppingListEditor } from './ShoppingListEditor'
 import { TextSectionEditor } from './TextSectionEditor'
 
@@ -38,6 +48,8 @@ const isEmpty = (page: EventPage, key: EventSectionKey) => {
   }
 }
 
+const sectionLabel = (key: EventSectionKey) => EVENT_SECTIONS.find((item) => item.key === key)?.label ?? key
+
 // Lista sekcji strony: widoczność (zapis od razu) i edycja treści.
 export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
   const id = useId()
@@ -48,6 +60,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
   // straciłby fokus klawiatury.
   const savingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
+  const [preview, setPreview] = useState<SectionPreviewState | null>(null)
   const aboutPhotos = useMemo(() => page.photos.filter((photo) => photo.section === 'couple'), [page.photos])
 
   const toggleVisibility = async (key: EventSectionKey, visible: boolean) => {
@@ -71,11 +84,42 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
     }
   }
 
-  const saveTexts = (key: EventSectionKey, texts: SectionTexts) =>
-    onChange((current) => ({
-      ...current,
-      sections: { ...current.sections, [key]: { ...current.sections[key], ...texts } },
-    }))
+  // Zmiana strony po zapisie sekcji - ta sama dla podglądu (niezapisane
+  // wartości formularza).
+  const withTexts = (key: EventSectionKey, texts: SectionTexts) => (current: EventPage): EventPage => ({
+    ...current,
+    sections: { ...current.sections, [key]: { ...current.sections[key], ...texts } },
+  })
+
+  const openPreview = (key: EventSectionKey, apply: (current: EventPage) => EventPage) => {
+    const next = apply(page)
+    const notes = !next.sections[key].is_visible
+      ? ['Sekcja jest ukryta - goście jej nie zobaczą.']
+      : isEmpty(next, key)
+        ? ['Sekcja nie ma treści - goście jej nie zobaczą.']
+        : []
+    if (key === 'gallery') notes.push('Podgląd pokazuje pustą galerię - zdjęcia dodają goście.')
+    if (key === 'shopping') notes.push('Podgląd pokazuje pustą listę - pozycje dodają goście.')
+    setPreview({ section: key, label: sectionLabel(key), page: next, notes })
+  }
+
+  // Edytor sekcji z samymi tekstami (bez listy).
+  const textHandlers = (key: EventSectionKey) => ({
+    onSaved: (texts: SectionTexts) => onChange(withTexts(key, texts)),
+    onPreview: (texts: SectionTexts) => openPreview(key, withTexts(key, texts)),
+  })
+
+  // Edytor sekcji z tekstami i listą (punkty planu, adresy, kontakty...).
+  const listHandlers = <T,>(key: EventSectionKey, field: 'schedule' | 'locations' | 'contacts' | 'facts') => {
+    const apply = (texts: SectionTexts, items: T[]) => (current: EventPage) => ({
+      ...withTexts(key, texts)(current),
+      [field]: items,
+    })
+    return {
+      onSaved: (texts: SectionTexts, items: T[]) => onChange(apply(texts, items)),
+      onPreview: (texts: SectionTexts, items: T[]) => openPreview(key, apply(texts, items)),
+    }
+  }
 
   const renderEditor = (key: EventSectionKey) => {
     const config = page.sections[key]
@@ -91,7 +135,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             navLabelPlaceholder="Galeria"
             bodyLabel="Tekst pustej galerii"
             bodyHint="Pokazywany, dopóki nikt nie doda zdjęcia."
-            onSaved={(texts) => saveTexts('gallery', texts)}
+            {...textHandlers('gallery')}
           />
         )
       case 'couple':
@@ -101,10 +145,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
               eventId={eventId}
               config={config}
               facts={page.facts}
-              onSaved={(texts, facts) => {
-                saveTexts('couple', texts)
-                onChange((current) => ({ ...current, facts }))
-              }}
+              {...listHandlers<AboutFact>('couple', 'facts')}
             />
             <div className="border-t pt-6">
               <PagePhotosManager
@@ -126,10 +167,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             eventId={eventId}
             config={config}
             items={page.schedule}
-            onSaved={(texts, items) => {
-              saveTexts('schedule', texts)
-              onChange((current) => ({ ...current, schedule: items }))
-            }}
+            {...listHandlers<ScheduleItem>('schedule', 'schedule')}
           />
         )
       case 'location':
@@ -138,10 +176,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             eventId={eventId}
             config={config}
             locations={page.locations}
-            onSaved={(texts, locations) => {
-              saveTexts('location', texts)
-              onChange((current) => ({ ...current, locations }))
-            }}
+            {...listHandlers<EventLocation>('location', 'locations')}
           />
         )
       case 'contact':
@@ -150,10 +185,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             eventId={eventId}
             config={config}
             contacts={page.contacts}
-            onSaved={(texts, contacts) => {
-              saveTexts('contact', texts)
-              onChange((current) => ({ ...current, contacts }))
-            }}
+            {...listHandlers<EventContact>('contact', 'contacts')}
           />
         )
       case 'seating':
@@ -166,17 +198,11 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             navLabelPlaceholder="Plan sali"
             bodyLabel="Wskazówka pod wyszukiwarką"
             bodyHint="Np. „Kliknij swoje miejsce, aby zobaczyć szczegóły.”. Układ stołów i gości ustawia organizator w Zarządzanie → Plan sali; goście widzą plan dopiero po jego opublikowaniu."
-            onSaved={(texts) => saveTexts('seating', texts)}
+            {...textHandlers('seating')}
           />
         )
       case 'shopping':
-        return (
-          <ShoppingListEditor
-            eventId={eventId}
-            config={config}
-            onSaved={(texts) => saveTexts('shopping', texts)}
-          />
-        )
+        return <ShoppingListEditor eventId={eventId} config={config} {...textHandlers('shopping')} />
       case 'footer':
         return (
           <TextSectionEditor
@@ -187,7 +213,7 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             navLabelPlaceholder=""
             bodyLabel="Podziękowanie"
             bodyHint="Tekst pod nazwą wydarzenia w stopce strony."
-            onSaved={(texts) => saveTexts('footer', texts)}
+            {...textHandlers('footer')}
           />
         )
       default:
@@ -260,6 +286,8 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
           )
         })}
       </ul>
+
+      <SectionPreviewDialog preview={preview} onClose={() => setPreview(null)} />
     </div>
   )
 }

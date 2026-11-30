@@ -18,18 +18,28 @@ type LocationsEditorProps = {
   config: SectionConfig
   locations: readonly EventLocation[]
   onSaved: (texts: SectionTexts, locations: EventLocation[]) => void
+  onPreview: (texts: SectionTexts, locations: EventLocation[]) => void
 }
 
 const EMPTY_LOCATION = { label: '', name: '', address: '', showMap: true }
 
+const locationsFromForm = (values: LocationsFormValues): EventLocation[] =>
+  values.items.map((item) => ({
+    label: orNull(item.label),
+    name: item.name.trim(),
+    address: item.address.trim(),
+    show_map: item.showMap,
+  }))
+
 // Jak dojechać: nagłówek sekcji i adresy. Mapa jest wyszukiwana po adresie.
-export function LocationsEditor({ eventId, config, locations, onSaved }: LocationsEditorProps) {
+export function LocationsEditor({ eventId, config, locations, onSaved, onPreview }: LocationsEditorProps) {
   const id = useId()
   const busyRef = useRef(false)
   const {
     register,
     control,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -54,12 +64,7 @@ export function LocationsEditor({ eventId, config, locations, onSaved }: Locatio
     busyRef.current = true
 
     const nextTexts = textsFromForm(values)
-    const nextLocations: EventLocation[] = values.items.map((item) => ({
-      label: orNull(item.label),
-      name: item.name.trim(),
-      address: item.address.trim(),
-      show_map: item.showMap,
-    }))
+    const nextLocations = locationsFromForm(values)
 
     try {
       await saveEventSection(eventId, 'location', nextTexts, nextLocations)
@@ -169,6 +174,10 @@ export function LocationsEditor({ eventId, config, locations, onSaved }: Locatio
         error={errors.root?.message}
         saved={saved}
         submitting={isSubmitting}
+        onPreview={() => {
+          const values = getValues()
+          onPreview(textsFromForm(values), locationsFromForm(values))
+        }}
       />
     </form>
   )

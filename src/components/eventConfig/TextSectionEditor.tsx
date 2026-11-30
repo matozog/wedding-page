@@ -17,6 +17,7 @@ type TextSectionEditorProps = {
   bodyLabel: string
   bodyHint?: string
   onSaved: (texts: SectionTexts) => void
+  onPreview: (texts: SectionTexts) => void
 }
 
 // Sekcja bez listy: nagłówek i jeden tekst (galeria - tekst pustej galerii,
@@ -30,12 +31,14 @@ export function TextSectionEditor({
   bodyLabel,
   bodyHint,
   onSaved,
+  onPreview,
 }: TextSectionEditorProps) {
   const id = useId()
   const busyRef = useRef(false)
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -79,7 +82,12 @@ export function TextSectionEditor({
         error={errors.contentBody?.message}
         registration={register('contentBody', { maxLength: maxLength(EVENT_PAGE_LIMITS.contentBody) })}
       />
-      <FormFooter error={errors.root?.message} saved={saved} submitting={isSubmitting} />
+      <FormFooter
+        error={errors.root?.message}
+        saved={saved}
+        submitting={isSubmitting}
+        onPreview={() => onPreview(textsFromForm(getValues()))}
+      />
     </form>
   )
 }

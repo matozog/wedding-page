@@ -2,14 +2,6 @@
 
 ## Do zrobienia
 
-- [ ] **2. Własne kolory w edycji motywu (theme)**
-  - Obecnie można wybrać tylko predefiniowane zestawy kolorów, a chcę też móc ustawić własne.
-  - Do ustalenia:
-    - które kolory można edytować (np. główny, akcent, tło, tekst);
-    - czy predefiniowany zestaw ma być punktem wyjścia, który potem się modyfikuje;
-    - podgląd na żywo i przycisk „przywróć domyślne”;
-    - ostrzeżenie przy zbyt słabym kontraście tekstu z tłem.
-
 - [ ] **3. Współbieżność – kilka osób edytuje w tym samym czasie (do analizy)**
   - Przemyśleć, co się dzieje, gdy kilka osób (np. para młoda, organizator, admin) pracuje na tych samych danych naraz.
   - Priorytet: **tabela gości i edycja gości**. Tu ryzyko konfliktów jest największe.
@@ -21,16 +13,6 @@
     - czy pokazywać zmiany innych na żywo (odświeżanie, polling, WebSocket/Durable Objects), czy wystarczy wykryć konflikt przy zapisie;
     - informacja, kto aktualnie edytuje / kto ostatnio zmienił rekord;
     - masowe operacje (import, usuwanie wielu gości) a równoległe edycje pojedynczych rekordów.
-
-- [ ] **6. Podgląd strony podczas edycji sekcji**
-  - Przy edycji sekcji strony wydarzenia brakuje podglądu efektu. Teraz trzeba przełączać się na stronę i sprawdzać.
-  - Pomysł: podgląd w oknie modalnym (duże okno, żeby sekcja się zmieściła), otwierany przyciskiem „Podgląd” przy edytowanej sekcji.
-  - Powiązane z pkt 2 (własne kolory motywu, tam też przyda się podgląd na żywo) i pkt 4 (przejście na publiczną stronę).
-  - Do ustalenia:
-    - podgląd tylko edytowanej sekcji czy całej strony z przewinięciem do niej;
-    - czy pokazywać **niezapisane** zmiany (podgląd przed zapisem), czy dopiero po zapisie;
-    - przełącznik widoku telefon / desktop (goście wejdą głównie z telefonów);
-    - alternatywa: podgląd obok formularza (podział ekranu) zamiast modala na szerokich ekranach.
 
 - [ ] **7. Scalanie konta anonimowego z istniejącym kontem Google**
   - Teraz „Połącz z kontem Google” działa tylko dla **nowego** konta Google: to samo konto, wpisy zostają, nazwa z Google.
@@ -79,3 +61,30 @@
     - plan stołów → JSON: kopia i przywrócenie z podglądem (RPC `import_seating_plan`), plik z innego wydarzenia przenosi sam układ; ADMIN i EDITOR;
     - nocleg, transport i notatki gościa: edycja, lista gości, wyszukiwarka i XLSX;
     - nie zrobione: pełny backup wydarzenia w jednym pliku i automatyczny backup cykliczny.
+
+- [x] **2. Własne kolory w edycji motywu (theme)**
+  - Obecnie można wybrać tylko predefiniowane zestawy kolorów, a chcę też móc ustawić własne.
+  - Do ustalenia:
+    - które kolory można edytować (np. główny, akcent, tło, tekst);
+    - czy predefiniowany zestaw ma być punktem wyjścia, który potem się modyfikuje;
+    - podgląd na żywo i przycisk „przywróć domyślne”;
+    - ostrzeżenie przy zbyt słabym kontraście tekstu z tłem.
+  - Zrobione wcześniej (commit `90a6c5f`, ekran motywu w konfiguracji wydarzenia):
+    - zestaw jest punktem wyjścia, można nadpisać 5 kolorów: tło, tekst, kolor główny, drugorzędny, akcent; karty, obramowania i tekst na przyciskach są wyliczane;
+    - podgląd na żywo, przycisk „Przywróć domyślne kolory”, ostrzeżenie o kontraście poniżej 4,5:1 (WCAG AA).
+
+- [x] **6. Podgląd strony podczas edycji sekcji**
+  - Przy edycji sekcji strony wydarzenia brakuje podglądu efektu. Teraz trzeba przełączać się na stronę i sprawdzać.
+  - Pomysł: podgląd w oknie modalnym (duże okno, żeby sekcja się zmieściła), otwierany przyciskiem „Podgląd” przy edytowanej sekcji.
+  - Powiązane z pkt 2 (własne kolory motywu, tam też przyda się podgląd na żywo) i pkt 4 (przejście na publiczną stronę).
+  - Do ustalenia:
+    - podgląd tylko edytowanej sekcji czy całej strony z przewinięciem do niej;
+    - czy pokazywać **niezapisane** zmiany (podgląd przed zapisem), czy dopiero po zapisie;
+    - przełącznik widoku telefon / desktop (goście wejdą głównie z telefonów);
+    - alternatywa: podgląd obok formularza (podział ekranu) zamiast modala na szerokich ekranach.
+  - Zrobione (gałąź `claude/section-preview`, zmergowane do `em`):
+    - przycisk „Podgląd” obok „Zapisz” w każdym edytorze sekcji, okno z edytowaną sekcją w motywie wydarzenia;
+    - podgląd pokazuje niezapisane wartości formularza (to samo mapowanie co przy zapisie), nic nie zapisuje;
+    - przełącznik Telefon (390 px) / Komputer (1280 px, przeskalowany); ramka iframe, więc breakpointy działają naprawdę;
+    - informacja, gdy sekcja jest ukryta albo bez treści; galeria i lista zakupów - pusty stan (treść dodają goście); plan sali - prawdziwy plan z bazy (tylko odczyt);
+    - nie zrobione: podgląd całej strony i podgląd obok formularza (podział ekranu) na szerokich ekranach.

@@ -14,6 +14,7 @@ type ShoppingListEditorProps = {
   eventId: string
   config: SectionConfig
   onSaved: (texts: SectionTexts) => void
+  onPreview: (texts: SectionTexts) => void
 }
 
 type FormValues = HeaderFormValues & ShoppingSettings
@@ -31,7 +32,7 @@ const SETTING_FIELDS: readonly { key: keyof ShoppingSettings; label: string; hin
 
 // Sekcja "Lista zakupów": nagłówek, tekst pustej listy i pola listy.
 // Ustawienia pól są pobierane osobno (nie ma ich w get_event_page).
-export function ShoppingListEditor({ eventId, config, onSaved }: ShoppingListEditorProps) {
+export function ShoppingListEditor({ eventId, config, onSaved, onPreview }: ShoppingListEditorProps) {
   const [settings, setSettings] = useState<ShoppingSettings | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -76,7 +77,9 @@ export function ShoppingListEditor({ eventId, config, onSaved }: ShoppingListEdi
     return <p className="text-sm text-muted-foreground">Wczytywanie…</p>
   }
 
-  return <ShoppingListForm eventId={eventId} config={config} settings={settings} onSaved={onSaved} />
+  return (
+    <ShoppingListForm eventId={eventId} config={config} settings={settings} onSaved={onSaved} onPreview={onPreview} />
+  )
 }
 
 function ShoppingListForm({
@@ -84,6 +87,7 @@ function ShoppingListForm({
   config,
   settings,
   onSaved,
+  onPreview,
 }: ShoppingListEditorProps & { settings: ShoppingSettings }) {
   const id = useId()
   const busyRef = useRef(false)
@@ -91,6 +95,7 @@ function ShoppingListForm({
     control,
     register,
     handleSubmit,
+    getValues,
     reset,
     setError,
     watch,
@@ -174,7 +179,12 @@ function ShoppingListForm({
         </ul>
       </fieldset>
 
-      <FormFooter error={errors.root?.message} saved={saved} submitting={isSubmitting} />
+      <FormFooter
+        error={errors.root?.message}
+        saved={saved}
+        submitting={isSubmitting}
+        onPreview={() => onPreview(textsFromForm(getValues()))}
+      />
     </form>
   )
 }
