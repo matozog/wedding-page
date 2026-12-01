@@ -97,13 +97,15 @@ export function ManagementScreen({
         shopping.summary.count === 0
           ? 'Lista jest pusta'
           : `${countPl(shopping.summary.count, 'pozycja', 'pozycje', 'pozycji')} · ${shopping.summary.free} bez osoby`,
-        !shopping.summary.sectionVisible && 'sekcja ukryta na stronie',
+        shopping.summary.eventClosed && 'tylko do podglądu',
       ]
         .filter(Boolean)
         .join(' · ')
-    : shopping.failed
-      ? SUMMARY_ERROR
-      : 'Wczytywanie…'
+    : SUMMARY_ERROR
+
+  // Kafelek tylko przy sekcji włączonej na stronie. Gdy podsumowanie się nie
+  // wczytało, zostaje jako link (panel sam sprawdzi sekcję).
+  const showShopping = shopping.summary ? shopping.summary.sectionVisible : shopping.failed
 
   const attendanceCounts = attendance.requests
     ? {
@@ -159,13 +161,15 @@ export function ManagementScreen({
           description="Układ stołów, usadzanie gości i publikacja planu na stronie."
           summary="Przejdź do edytora"
         />
-        <ManagementTile
-          to={ROUTES.managementShopping}
-          icon={<ShoppingBasket className="size-5" aria-hidden="true" />}
-          title="Lista zakupów"
-          description="Co trzeba kupić lub przynieść i kto się tym zajmuje."
-          summary={shoppingSummary}
-        />
+        {showShopping && (
+          <ManagementTile
+            to={ROUTES.managementShopping}
+            icon={<ShoppingBasket className="size-5" aria-hidden="true" />}
+            title="Lista zakupów"
+            description="Co trzeba kupić lub przynieść i kto się tym zajmuje."
+            summary={shoppingSummary}
+          />
+        )}
         {canManage && (
           <ManagementTile
             to={ROUTES.managementExpenses}

@@ -141,7 +141,10 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
         ? ['Sekcja nie ma treści - goście jej nie zobaczą.']
         : []
     if (key === 'gallery') notes.push('Podgląd pokazuje pustą galerię - zdjęcia dodają goście.')
-    if (key === 'shopping') notes.push('Podgląd pokazuje pustą listę - pozycje dodają goście.')
+    if (key === 'shopping') {
+      notes.push('Podgląd pokazuje pustą listę - pozycje dodają goście.')
+      if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - lista jest tylko do podglądu.')
+    }
     if (key === 'attendance') {
       notes.push('Po wysłaniu zgłoszenia gość widzi zamiast przycisku stan "Czeka na potwierdzenie" i tekst poniżej.')
       if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - goście nie widzą tej sekcji.')

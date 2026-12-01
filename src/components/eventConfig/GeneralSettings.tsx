@@ -159,8 +159,8 @@ export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onClosedS
         <p className="font-medium text-foreground">{closed ? 'Wydarzenie zakończone' : 'Zakończenie wydarzenia'}</p>
         <p className="text-xs text-muted-foreground">
           {closed
-            ? `Zakończone ${formatEventDate(event.closed_at) ?? ''}. Goście nie mogą już potwierdzać ani wycofywać obecności; reszta strony działa jak dotąd.`
-            : 'Po zakończeniu goście nie mogą już potwierdzać ani wycofywać obecności. Zakończenie można cofnąć.'}
+            ? `Zakończone ${formatEventDate(event.closed_at) ?? ''}. Goście nie mogą już potwierdzać ani wycofywać obecności, a lista zakupów jest tylko do podglądu (także w panelu).`
+            : 'Po zakończeniu goście nie mogą już potwierdzać ani wycofywać obecności, a lista zakupów staje się tylko do podglądu. Zakończenie można cofnąć.'}
         </p>
         <div>
           <Button type="button" variant="outline" onClick={() => setCloseDialogOpen(true)}>
@@ -187,8 +187,8 @@ export function GeneralSettings({ event, onSaved, onGuestSharingSaved, onClosedS
         title={closed ? 'Otworzyć wydarzenie ponownie?' : 'Zakończyć wydarzenie?'}
         description={
           closed
-            ? 'Goście znowu będą mogli potwierdzać i wycofywać obecność.'
-            : 'Goście nie będą mogli już potwierdzać ani wycofywać obecności. Potwierdzenia zostają, a Ty dalej możesz je przypisywać i odpinać w panelu.'
+            ? 'Goście znowu będą mogli potwierdzać i wycofywać obecność, a lista zakupów wróci do edycji.'
+            : 'Goście nie będą mogli już potwierdzać ani wycofywać obecności. Potwierdzenia zostają, a Ty dalej możesz je przypisywać i odpinać w panelu. Lista zakupów zostanie tylko do podglądu - nikt, także organizatorzy, nie doda ani nie zmieni pozycji.'
         }
         confirmLabel={closed ? 'Otwórz ponownie' : 'Zakończ'}
         errorMessage="Nie udało się zmienić stanu wydarzenia. Spróbuj ponownie."

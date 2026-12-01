@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, EyeOff, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Lock, Plus, RefreshCw, Search } from 'lucide-react'
 import { useId, useMemo, useState, type ReactNode } from 'react'
+import { Navigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
@@ -10,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useShoppingList } from '@/hooks/useShoppingList'
 import { useShoppingSummary } from '@/hooks/useShoppingSummary'
+import { ROUTES } from '@/lib/routes'
 import { describeShoppingError } from '@/lib/shoppingApi'
 import { countPl } from '@/lib/plural'
 import { cn } from '@/lib/utils'
@@ -51,6 +53,8 @@ const compare = (a: ShoppingItem, b: ShoppingItem, key: SortKey) => {
 
 // Panel organizatora (ADMIN / EDITOR): wszystkie pozycje i pola, filtry,
 // sortowanie, zestawienie osób. Te same uprawnienia co na stronie.
+// Sekcja ukryta na stronie - panel niedostępny (powrót do zarządzania).
+// Wydarzenie zakończone - lista tylko do podglądu, także dla organizatora.
 export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementPanelProps) {
   const id = useId()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -63,6 +67,7 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
   const [personFilter, setPersonFilter] = useState('')
   const [sort, setSort] = useState<Sort>({ key: 'createdAt', dir: 'asc' })
   const { items, settings } = list
+  const readOnly = summary?.eventClosed ?? false
 
   const people = useMemo(() => {
     const byId = new Map<string, { name: string; items: ShoppingItem[] }>()
@@ -129,12 +134,17 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
     settings,
     userId,
     isOrganizer: true,
+    readOnly,
     pending: actions.pendingId === item.id,
     onAssign: () => void actions.run(item.id, () => list.assign(item.id), 'Nie udało się przypisać.'),
     onUnassign: () => void actions.run(item.id, () => list.unassign(item.id), 'Nie udało się zwolnić przypisania.'),
     onEdit: () => actions.setEditing(item),
     onDelete: () => actions.setDeleting(item),
   })
+
+  if (summary && !summary.sectionVisible) {
+    return <Navigate to={ROUTES.management} replace />
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -152,19 +162,21 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
             <RefreshCw className="size-4" />
             <span className="hidden sm:inline">Odśwież</span>
           </Button>
-          <Button type="button" onClick={() => setAdding(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            Dodaj pozycję
-          </Button>
+          {!readOnly && (
+            <Button type="button" onClick={() => setAdding(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Dodaj pozycję
+            </Button>
+          )}
         </div>
       </div>
 
-      {summary && !summary.sectionVisible && (
+      {readOnly && (
         <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/40 p-3 text-sm text-muted-foreground" role="note">
-          <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p>
-            Sekcja jest ukryta na stronie wydarzenia - goście jej nie widzą. Możesz przygotować listę wcześniej; włącza ją
-            super admin w konfiguracji wydarzenia.
+            Wydarzenie jest zakończone - lista jest tylko do podglądu. Żeby coś zmienić, ADMIN wydarzenia może je ponownie
+            otworzyć w konfiguracji strony (ustawienia ogólne).
           </p>
         </div>
       )}
@@ -230,7 +242,9 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
           Wczytywanie listy…
         </div>
       ) : items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Lista jest pusta. Dodaj pierwszą pozycję.</p>
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {readOnly ? 'Lista jest pusta.' : 'Lista jest pusta. Dodaj pierwszą pozycję.'}
+        </p>
       ) : visibleItems.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">Brak pozycji spełniających filtry.</p>
       ) : isDesktop ? (
@@ -247,9 +261,11 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
                 {sortHead('author', 'Dodał(a)', hiddenLabel(settings.showAuthor))}
                 {sortHead('assignee', 'Zajmuje się', hiddenLabel(settings.allowAssign))}
                 {sortHead('createdAt', 'Dodano')}
-                <TableHead>
-                  <span className="sr-only">Akcje</span>
-                </TableHead>
+                {!readOnly && (
+                  <TableHead>
+                    <span className="sr-only">Akcje</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -267,9 +283,11 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {dateFormat.format(new Date(item.createdAt))}
                   </TableCell>
-                  <TableCell>
-                    <ShoppingItemActions className="justify-end" {...itemActions(item)} />
-                  </TableCell>
+                  {!readOnly && (
+                    <TableCell>
+                      <ShoppingItemActions className="justify-end" {...itemActions(item)} />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -303,7 +321,7 @@ export function ShoppingManagementPanel({ eventId, userId }: ShoppingManagementP
         </details>
       )}
 
-      <Dialog open={adding} onOpenChange={setAdding}>
+      <Dialog open={adding && !readOnly} onOpenChange={setAdding}>
         <DialogContent className="max-h-[calc(100svh-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj pozycję</DialogTitle>

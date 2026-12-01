@@ -217,12 +217,15 @@ export type ShoppingSummary = {
   free: number
   // sekcja włączona na stronie wydarzenia
   sectionVisible: boolean
+  // wydarzenie zakończone - lista tylko do podglądu
+  eventClosed: boolean
 }
 
-// Kafelek w panelu zarządzania i baner "sekcja ukryta".
+// Kafelek w panelu zarządzania (ukryty razem z sekcją) i stan panelu listy.
 export const fetchShoppingSummary = async (eventId: string): Promise<ShoppingSummary> => {
-  const [items, section] = await Promise.all([
+  const [items, event, section] = await Promise.all([
     supabase.from('event_shopping_items').select('assigned_to').eq('event_id', eventId),
+    supabase.from('events').select('closed_at').eq('id', eventId).maybeSingle(),
     supabase
       .from('event_sections')
       .select('is_visible')
@@ -239,9 +242,14 @@ export const fetchShoppingSummary = async (eventId: string): Promise<ShoppingSum
     throw section.error
   }
 
+  if (event.error) {
+    throw event.error
+  }
+
   return {
     count: items.data.length,
     free: items.data.filter((row) => row.assigned_to === null).length,
     sectionVisible: section.data?.is_visible ?? false,
+    eventClosed: Boolean(event.data?.closed_at),
   }
 }

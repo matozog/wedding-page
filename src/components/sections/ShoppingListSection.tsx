@@ -1,4 +1,4 @@
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Lock, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ShoppingItemCard } from '@/components/shopping/ShoppingItemCard'
 import { ShoppingItemDialogs } from '@/components/shopping/ShoppingItemDialogs'
@@ -22,6 +22,8 @@ type ShoppingListSectionProps = {
   emptyText: string | null
   userId: string | null
   isOrganizer: boolean
+  // Wydarzenie zakończone - lista tylko do podglądu (dla wszystkich).
+  readOnly?: boolean
   // Zmiana (np. nowy pseudonim) odświeża listę.
   refreshKey?: unknown
 }
@@ -34,6 +36,7 @@ export function ShoppingListSection({
   emptyText,
   userId,
   isOrganizer,
+  readOnly = false,
   refreshKey,
 }: ShoppingListSectionProps) {
   const list = useShoppingList(eventId, refreshKey)
@@ -54,7 +57,15 @@ export function ShoppingListSection({
 
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {/* Formularz domyślnie zwinięty; po dodaniu zostaje otwarty (kilka rzeczy z rzędu). */}
-        {adding ? (
+        {readOnly ? (
+          <p
+            className="flex items-center justify-center gap-2 text-center text-sm text-muted-foreground"
+            role="note"
+          >
+            <Lock className="size-4 shrink-0" aria-hidden="true" />
+            Wydarzenie zakończone - lista tylko do podglądu.
+          </p>
+        ) : adding ? (
           <Card className="border-border/80 bg-card/80">
             <CardContent className="pt-6">
               <ShoppingItemForm
@@ -128,6 +139,7 @@ export function ShoppingListSection({
                     settings={settings}
                     userId={userId}
                     isOrganizer={isOrganizer}
+                    readOnly={readOnly}
                     pending={actions.pendingId === item.id}
                     onAssign={() => void actions.run(item.id, () => list.assign(item.id), 'Nie udało się przypisać.')}
                     onUnassign={() =>

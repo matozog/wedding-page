@@ -120,6 +120,8 @@ export function EventGalleryScreen({
   const hasSeatingPlan = (seatingPlan !== null && seatingPlan.tables.length > 0) || seatingFailed
   const myAttendance = useMyAttendance(page?.event.id ?? null)
   const attendanceStatus = myAttendance.attendance?.status ?? null
+  // Zakończone wydarzenie: bez nowych potwierdzeń obecności, a sekcje
+  // edytowane przez gości (lista zakupów) tylko do podglądu.
   const eventClosed = Boolean(page?.event.closed_at)
   const canRequestAttendance = !eventClosed && (attendanceStatus === 'NONE' || attendanceStatus === 'PENDING')
   const [attendanceOpen, setAttendanceOpen] = useState(false)
@@ -198,6 +200,7 @@ export function EventGalleryScreen({
             emptyText={page.sections.shopping.content_body}
             userId={userId}
             isOrganizer={isOrganizer}
+            readOnly={eventClosed}
             refreshKey={listRefreshKey}
           />
         )

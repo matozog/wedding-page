@@ -12,6 +12,8 @@ type ShoppingItemCardProps = {
   isOrganizer: boolean
   // Panel organizatora - wszystkie pola niezależnie od ustawień strony.
   showAllFields?: boolean
+  // Wydarzenie zakończone - bez przycisków (baza i tak odrzuca zmiany).
+  readOnly?: boolean
   pending: boolean
   onAssign: () => void
   onUnassign: () => void
@@ -26,6 +28,7 @@ export function ShoppingItemCard({
   userId,
   isOrganizer,
   showAllFields = false,
+  readOnly = false,
   pending,
   onAssign,
   onUnassign,
@@ -84,23 +87,25 @@ export function ShoppingItemCard({
         </div>
       </div>
 
-      <ShoppingItemActions
-        className="sm:justify-end"
-        item={item}
-        settings={settings}
-        userId={userId}
-        isOrganizer={isOrganizer}
-        pending={pending}
-        onAssign={onAssign}
-        onUnassign={onUnassign}
-        onEdit={onEdit}
-        onDelete={onDelete}
-      />
+      {!readOnly && (
+        <ShoppingItemActions
+          className="sm:justify-end"
+          item={item}
+          settings={settings}
+          userId={userId}
+          isOrganizer={isOrganizer}
+          pending={pending}
+          onAssign={onAssign}
+          onUnassign={onUnassign}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      )}
     </li>
   )
 }
 
-type ShoppingItemActionsProps = Omit<ShoppingItemCardProps, 'showAllFields'> & { className?: string }
+type ShoppingItemActionsProps = Omit<ShoppingItemCardProps, 'showAllFields' | 'readOnly'> & { className?: string }
 
 // Przyciski pozycji: przypisanie, rezygnacja, zwolnienie (organizator),
 // edycja i usuwanie (autor / organizator).
