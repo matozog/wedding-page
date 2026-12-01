@@ -11,7 +11,7 @@ import {
   type GuestGroupInput,
   type GuestInput,
 } from '@/types/guest'
-import { getErrorCode } from '@/lib/eventApi'
+import { getErrorCode, getErrorMessage } from '@/lib/eventApi'
 import { STALE_GUEST_CODE } from '@/lib/guestsApi'
 
 export const NEW_GROUP_VALUE = '__new__'
@@ -28,6 +28,8 @@ export type GuestFormValues = {
   attendance: Attendance
   age_group: GuestAgeGroup
   is_plus_one: boolean
+  // '' | id gościa, któremu ta osoba towarzyszy
+  companion_of: string
   needs_accommodation: boolean
   needs_transport: boolean
   notes: string
@@ -57,6 +59,7 @@ const toValues = (guest: Guest | null, groupId: string | null, groups: readonly 
     attendance: guest?.attendance ?? 'UNKNOWN',
     age_group: guest?.age_group ?? 'ADULT',
     is_plus_one: guest?.is_plus_one ?? false,
+    companion_of: guest?.companion_of_guest_id ?? '',
     needs_accommodation: guest?.needs_accommodation ?? false,
     needs_transport: guest?.needs_transport ?? false,
     notes: guest?.notes ?? '',
@@ -87,6 +90,7 @@ export const toSubmit = (values: GuestFormValues): GuestFormSubmit => {
       attendance: values.attendance,
       age_group: values.age_group,
       is_plus_one: values.is_plus_one,
+      companion_of_guest_id: values.companion_of || null,
       needs_accommodation: values.needs_accommodation,
       needs_transport: values.needs_transport,
       notes: emptyToNull(values.notes),
@@ -167,13 +171,17 @@ export const submitGuestForm = async (
     await onSave({ ...guest, group_id: groupId }, expectedVersion)
   } catch (err) {
     console.error(err)
+    // Reguły bazy (PT400), np. para zajęta w międzyczasie przez kogoś innego.
+    const ruleMessage = getErrorCode(err) === 'PT400' ? getErrorMessage(err) : null
     form.setError('root', {
       message:
         getErrorCode(err) === STALE_GUEST_CODE
           ? STALE_GUEST_MESSAGE
-          : newGroup && groupId
-            ? 'Grupa została utworzona, ale nie udało się zapisać gościa.'
-            : 'Nie udało się zapisać gościa.',
+          : ruleMessage
+            ? ruleMessage
+            : newGroup && groupId
+              ? 'Grupa została utworzona, ale nie udało się zapisać gościa.'
+              : 'Nie udało się zapisać gościa.',
     })
   }
 }

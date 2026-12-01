@@ -8,6 +8,7 @@ import {
   AddressField,
   AgeGroupField,
   AttendanceField,
+  CompanionField,
   EmailField,
   FirstNameField,
   GroupField,
@@ -154,6 +155,7 @@ export function GuestEditRow({
             <AgeGroupField {...fieldProps} />
             <EmailField {...fieldProps} />
             <PlusOneField {...fieldProps} />
+            <CompanionField {...fieldProps} guestId={guestId} />
             <InviterFlagField {...fieldProps} guestId={guestId} />
             <AccommodationField {...fieldProps} />
             <TransportField {...fieldProps} />

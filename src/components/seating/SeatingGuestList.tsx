@@ -1,10 +1,10 @@
-import { AlertTriangle, GripVertical, Search } from 'lucide-react'
+import { AlertTriangle, GripVertical, Link2, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { ATTENDANCE_COLORS } from '@/lib/seatingColors'
-import { ATTENDANCE_LABELS, guestDisplayName, type GuestGroup } from '@/types/guest'
+import { ATTENDANCE_LABELS, guestDisplayName, keepPairsTogether, type GuestGroup } from '@/types/guest'
 import type { SeatedGuest } from '@/types/seating'
 import { GUEST_DRAG_TYPE } from './SeatingCanvas'
 
@@ -12,6 +12,10 @@ type Filter = 'unseated' | 'all'
 
 type SeatingGuestListProps = {
   guests: readonly SeatedGuest[]
+  // Druga osoba z pary (osoba towarzysząca / gość, któremu towarzyszy).
+  partnerOf: (guestId: string) => SeatedGuest | null
+  // Osoby z pary, która siedzi osobno (inny stół albo nie obok siebie).
+  pairsApart: ReadonlySet<string>
   groups: readonly GuestGroup[]
   tableNames: ReadonlyMap<string, string>
   colorOf: (guest: SeatedGuest) => string
@@ -35,6 +39,8 @@ const normalize = (value: string) =>
 
 export function SeatingGuestList({
   guests,
+  partnerOf,
+  pairsApart,
   groups,
   tableNames,
   colorOf,
@@ -69,10 +75,13 @@ export function SeatingGuestList({
       .map((key) => {
         const members = byGroup.get(key) ?? []
         const tables = new Set(members.map((guest) => guest.table_id).filter(Boolean))
-        const shown = members
-          .filter((guest) => filter === 'all' || !guest.table_id)
-          .filter((guest) => !search || normalize(guestDisplayName(guest)).includes(search))
-          .sort((a, b) => collator.compare(guestDisplayName(a), guestDisplayName(b)))
+        // Para obok siebie (osoba towarzysząca pod gościem).
+        const shown = keepPairsTogether(
+          members
+            .filter((guest) => filter === 'all' || !guest.table_id)
+            .filter((guest) => !search || normalize(guestDisplayName(guest)).includes(search))
+            .sort((a, b) => collator.compare(guestDisplayName(a), guestDisplayName(b)))
+        )
         return {
           key,
           name: key === UNGROUPED ? 'Bez grupy' : (groupNames.get(key) ?? 'Grupa'),
@@ -165,12 +174,18 @@ export function SeatingGuestList({
                 </button>
 
                 <ul className="mt-1 flex flex-col gap-1">
-                  {section.guests.map((guest) => {
+                  {section.guests.map((guest, index) => {
                     const name = guestDisplayName(guest)
                     const tableName = guest.table_id ? tableNames.get(guest.table_id) : null
+                    const partner = partnerOf(guest.id)
+                    const apart = pairsApart.has(guest.id)
+                    // Osoba towarzysząca tuż pod swoim gościem - wcięcie.
+                    const nested =
+                      guest.companion_of_guest_id !== null &&
+                      section.guests[index - 1]?.id === guest.companion_of_guest_id
 
                     return (
-                      <li key={guest.id}>
+                      <li key={guest.id} className={cn(nested && 'pl-5')}>
                         <button
                           type="button"
                           draggable={canDrag}
@@ -184,7 +199,11 @@ export function SeatingGuestList({
                             seatSelected ? `Posadź: ${name}` : name,
                             ATTENDANCE_LABELS[guest.attendance],
                             tableName ? `${tableName}, miejsce ${guest.seat_number}` : 'bez miejsca',
-                          ].join(', ')}
+                            partner && `para: ${guestDisplayName(partner)}`,
+                            apart && 'para siedzi osobno',
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
                         >
                           {canDrag && <GripVertical className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
                           <span
@@ -194,6 +213,16 @@ export function SeatingGuestList({
                             aria-hidden="true"
                           />
                           <span className="min-w-0 flex-1 truncate">{name}</span>
+                          {partner && (
+                            <span title={`Para: ${guestDisplayName(partner)}`} className="shrink-0 text-muted-foreground">
+                              <Link2 className="size-3.5" aria-hidden="true" />
+                            </span>
+                          )}
+                          {apart && (
+                            <span title="Para siedzi osobno" className="shrink-0 text-amber-600">
+                              <AlertTriangle className="size-3.5" aria-hidden="true" />
+                            </span>
+                          )}
                           {tableName && (
                             <span className="shrink-0 text-xs text-muted-foreground">
                               {tableName} · {guest.seat_number}

@@ -1,4 +1,14 @@
-import { ChevronDown, ChevronRight, Mail, MapPin, Pencil, Phone, Trash2, UserPlus } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  Trash2,
+  UserPlus,
+  UserRoundPlus,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { countPl } from '@/lib/plural'
 import {
@@ -11,7 +21,13 @@ import {
 import { AttendanceBadge } from './AttendanceBadge'
 import { LinkedAccountMark } from './LinkedAccountMark'
 import { GuestNeeds, GuestNotes } from './GuestNeeds'
-import { AddressText, InviterBadge, type GuestListActions } from './GuestTable'
+import {
+  AddressText,
+  CompanionNote,
+  InviterBadge,
+  type GuestListActions,
+} from './GuestTable'
+import { useCanAddCompanion } from './companionsContext'
 import { sectionTitle, type GuestSection } from './guestSections'
 import { useInviterOptions } from './inviterOptionsContext'
 
@@ -32,6 +48,7 @@ function GuestCard({
   onEdit,
   onDelete,
   onShowInvitees,
+  onAddCompanion,
 }: {
   guest: Guest
   groupView: boolean
@@ -41,15 +58,17 @@ function GuestCard({
   // brak = bez usuwania (EDITOR)
   onDelete?: (guest: Guest) => void
   onShowInvitees: (inviterId: string) => void
+  onAddCompanion?: (guest: Guest) => void
 }) {
   const inviters = useInviterOptions()
+  const canAddCompanion = useCanAddCompanion(guest)
   const inviterLabel = inviters.labelOf(guestInviterValue(guest))
   const name = guestDisplayName(guest)
   const group = guest.group_id ? groupsById.get(guest.group_id) : undefined
   const meta = [
     inviterLabel && `od: ${inviterLabel}`,
     guest.age_group !== 'ADULT' && AGE_GROUP_LABELS[guest.age_group],
-    guest.is_plus_one && guest.first_name && 'osoba towarzysząca',
+    guest.is_plus_one && guest.first_name && !guest.companion_of_guest_id && 'osoba towarzysząca',
     !groupView && group?.name,
   ].filter(Boolean)
 
@@ -59,6 +78,7 @@ function GuestCard({
         <div className="min-w-0">
           <p className="font-medium text-foreground">{name}</p>
           {meta.length > 0 && <p className="text-xs text-muted-foreground">{meta.join(' · ')}</p>}
+          <CompanionNote guest={guest} />
           {guest.is_inviter && (
             <div className="mt-1">
               <InviterBadge guest={guest} onShowInvitees={onShowInvitees} />
@@ -97,7 +117,19 @@ function GuestCard({
       </div>
 
       {canEdit && (
-        <div className="mt-3 flex justify-end gap-2 border-t pt-3">
+        <div className="mt-3 flex flex-wrap justify-end gap-2 border-t pt-3">
+          {onAddCompanion && canAddCompanion && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onAddCompanion(guest)}
+              aria-label={`Dodaj osobę towarzyszącą: ${name}`}
+            >
+              <UserRoundPlus className="size-4" />
+              Os. towarzysząca
+            </Button>
+          )}
           <Button type="button" variant="outline" size="sm" onClick={() => onEdit(guest)} aria-label={`Edytuj: ${name}`}>
             <Pencil className="size-4" />
             Edytuj
@@ -142,6 +174,7 @@ export function GuestCardList({
           onEdit={actions.onEdit}
           onDelete={actions.onDelete}
           onShowInvitees={actions.onShowInvitees}
+          onAddCompanion={actions.onAddCompanion}
         />
       ))}
     </ul>

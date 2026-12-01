@@ -7,6 +7,7 @@ import {
   AddressField,
   AgeGroupField,
   AttendanceField,
+  CompanionField,
   EmailField,
   FirstNameField,
   GroupField,
@@ -59,6 +60,7 @@ export function GuestEditSheet({
           <FirstNameField {...fieldProps} />
           <LastNameField {...fieldProps} />
           <PlusOneField {...fieldProps} />
+          <CompanionField {...fieldProps} guestId={guestId} />
           <AttendanceField {...fieldProps} />
           {inviters.enabled && <InviterField {...fieldProps} guestId={guestId} />}
           <InviterFlagField {...fieldProps} guestId={guestId} />

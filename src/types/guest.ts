@@ -22,6 +22,8 @@ export type Guest = Pick<
   | 'is_inviter'
   | 'invited_by_guest_id'
   | 'invited_jointly'
+  // osoba towarzysząca: gość, któremu ta osoba towarzyszy (pary przy stołach)
+  | 'companion_of_guest_id'
   | 'needs_accommodation'
   | 'needs_transport'
   | 'notes'
@@ -45,7 +47,7 @@ export type GuestInput = Omit<Guest, 'id' | 'created_at' | 'details_updated_at' 
 export type GuestGroupInput = Omit<GuestGroup, 'id' | 'created_at'>
 
 export const GUEST_SELECT_FIELDS =
-  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, needs_accommodation, needs_transport, notes, user_id, created_at, details_updated_at' as const
+  'id, group_id, first_name, last_name, address, phone, email, attendance, age_group, is_plus_one, is_inviter, invited_by_guest_id, invited_jointly, companion_of_guest_id, needs_accommodation, needs_transport, notes, user_id, created_at, details_updated_at' as const
 export const GUEST_GROUP_SELECT_FIELDS =
   'id, name, address, default_inviter_id, default_invited_jointly, created_at' as const
 
@@ -160,4 +162,67 @@ export const buildInviterOptions = (guests: readonly Guest[]): InviterOptions =>
     labelOf: (value) => (value ? (labels.get(value) ?? null) : null),
     countOf: (value) => counts.get(value) ?? 0,
   }
+}
+
+// -----------------------------------------------------------------------------
+// Pary - osoba towarzysząca (companion_of_guest_id) i gość, któremu
+// towarzyszy. Baza pilnuje, żeby gość miał najwyżej jedną osobę towarzyszącą
+// i żeby osoba towarzysząca nie miała własnej (bez łańcuchów).
+// -----------------------------------------------------------------------------
+type CompanionLink = Pick<Guest, 'id' | 'companion_of_guest_id'>
+
+export type Companions<T extends CompanionLink> = {
+  // Osoba towarzysząca danego gościa.
+  companionOf: (guestId: string) => T | null
+  // Druga osoba z pary - w obie strony.
+  partnerOf: (guestId: string) => T | null
+}
+
+export const buildCompanions = <T extends CompanionLink>(guests: readonly T[]): Companions<T> => {
+  const byId = new Map(guests.map((guest) => [guest.id, guest]))
+  const companions = new Map<string, T>()
+
+  for (const guest of guests) {
+    if (guest.companion_of_guest_id && byId.has(guest.companion_of_guest_id)) {
+      companions.set(guest.companion_of_guest_id, guest)
+    }
+  }
+
+  const companionOf = (guestId: string) => companions.get(guestId) ?? null
+
+  return {
+    companionOf,
+    partnerOf: (guestId) => {
+      const accompanied = byId.get(guestId)?.companion_of_guest_id
+      return (accompanied ? byId.get(accompanied) : undefined) ?? companionOf(guestId)
+    },
+  }
+}
+
+// "Od kogo" dla osoby towarzyszącej: to samo co u gościa, któremu
+// towarzyszy, a gdy go nie ma i gość jest zapraszającym - on sam.
+export const companionInviterValue = (
+  guest: Pick<Guest, 'id' | 'is_inviter' | 'invited_by_guest_id' | 'invited_jointly'>
+) => guestInviterValue(guest) || (guest.is_inviter ? guest.id : '')
+
+// Osoba towarzysząca zaraz po gościu, któremu towarzyszy (gdy oboje są na
+// liście) - reszta kolejności bez zmian.
+export const keepPairsTogether = <T extends CompanionLink>(guests: readonly T[]): T[] => {
+  const shown = new Set(guests.map((guest) => guest.id))
+  const companions = new Map<string, T>()
+
+  for (const guest of guests) {
+    if (guest.companion_of_guest_id && shown.has(guest.companion_of_guest_id)) {
+      companions.set(guest.companion_of_guest_id, guest)
+    }
+  }
+
+  const result: T[] = []
+  for (const guest of guests) {
+    if (guest.companion_of_guest_id && shown.has(guest.companion_of_guest_id)) continue
+    result.push(guest)
+    const companion = companions.get(guest.id)
+    if (companion) result.push(companion)
+  }
+  return result
 }

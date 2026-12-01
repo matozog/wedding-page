@@ -41,6 +41,7 @@ export type GuestColumnKey =
   | 'attendance'
   | 'age_group'
   | 'is_plus_one'
+  | 'companion_of'
   | 'is_inviter'
   | 'inviter'
   | 'phone'
@@ -61,6 +62,7 @@ export const GUEST_COLUMNS: readonly { key: GuestColumnKey; title: string; width
   { key: 'attendance', title: 'Obecność', width: 18 },
   { key: 'age_group', title: 'Wiek', width: 11 },
   { key: 'is_plus_one', title: 'Osoba towarzysząca', width: 12 },
+  { key: 'companion_of', title: 'Towarzyszy osobie', width: 20 },
   { key: 'is_inviter', title: 'Zapraszający', width: 12 },
   { key: 'inviter', title: 'Od kogo', width: 20 },
   { key: 'phone', title: 'Telefon', width: 16 },
@@ -90,6 +92,7 @@ const yesNo = (value: boolean) => (value ? YES : NO)
 export const guestExportRow = (guest: ExportGuest, ctx: ExportContext): Record<GuestColumnKey, CellValue> => {
   const group = guest.group_id ? ctx.groupsById.get(guest.group_id) : undefined
   const inviter = guest.invited_by_guest_id ? ctx.guestsById.get(guest.invited_by_guest_id) : undefined
+  const companionOf = guest.companion_of_guest_id ? ctx.guestsById.get(guest.companion_of_guest_id) : undefined
 
   return {
     group: group?.name ?? null,
@@ -98,6 +101,7 @@ export const guestExportRow = (guest: ExportGuest, ctx: ExportContext): Record<G
     attendance: ATTENDANCE_LABELS[guest.attendance],
     age_group: AGE_GROUP_LABELS[guest.age_group],
     is_plus_one: yesNo(guest.is_plus_one),
+    companion_of: companionOf ? guestDisplayName(companionOf) : null,
     is_inviter: yesNo(guest.is_inviter),
     inviter: guest.invited_jointly ? JOINT_LABEL : inviter ? guestDisplayName(inviter) : null,
     phone: guest.phone,
@@ -129,6 +133,7 @@ export const infoSheetRows = (info: GuestFileInfo): CellValue[][] => [
   [],
   ['Import', 'Wiersz z ID aktualizuje gościa, wiersz bez ID dodaje nowego. Goście spoza pliku zostają bez zmian.'],
   ['', 'Kolumny Stół i Miejsce są tylko informacyjne - plan stołów przywraca się z kopii JSON w edytorze planu.'],
+  ['', 'Kolumna Towarzyszy osobie jest tylko informacyjna - pary ustawia się na liście gości.'],
   ['', `Obecność: ${ATTENDANCE_OPTIONS.map(({ label }) => label).join(', ')}.`],
   ['', `Wiek: ${AGE_GROUP_OPTIONS.map(({ label }) => label).join(', ')}. Pola tak/nie: „tak” albo puste.`],
   ['', `Od kogo: imię i nazwisko osoby oznaczonej jako zapraszający albo „${JOINT_LABEL}”.`],
@@ -343,7 +348,11 @@ export const planGuestImport = (
       return index === undefined ? '' : cellText(cells[index])
     }
 
-    if (GUEST_COLUMNS.every(({ key }) => key === 'id' || key === 'seat' || key === 'table' || get(key) === '')) {
+    if (
+      GUEST_COLUMNS.every(
+        ({ key }) => key === 'id' || key === 'seat' || key === 'table' || key === 'companion_of' || get(key) === ''
+      )
+    ) {
       return
     }
 

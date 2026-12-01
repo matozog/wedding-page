@@ -62,6 +62,9 @@ type SeatingCanvasProps = {
   onSeatClick?: (tableId: string, seatNumber: number) => void
   onTableClick?: (tableId: string) => void
   onGuestDrop?: (guestId: string, tableId: string, seatNumber: number) => void
+  // Gość upuszczony na stół, przy którym nie można jeszcze usadzać
+  // (inactiveTables - nowy albo ze zmienioną geometrią, czeka na zapis).
+  onInactiveTableDrop?: (tableId: string) => void
 }
 
 const MIN_ZOOM = 1
@@ -98,6 +101,7 @@ export function SeatingCanvas({
   onSeatClick,
   onTableClick,
   onGuestDrop,
+  onInactiveTableDrop,
 }: SeatingCanvasProps) {
   const colors = useThemeColors()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -259,6 +263,23 @@ export function SeatingCanvas({
     const shape = pointer ? stage.getIntersection(pointer) : null
     if (shape?.name() === 'seat') {
       onGuestDrop(guestId, shape.getAttr('tableId') as string, shape.getAttr('seatNumber') as number)
+      return
+    }
+    // Krzesła nieaktywnych stołów nie reagują na mysz - sprawdzamy, czy
+    // upuszczono na obrys takiego stołu (blat albo krzesła).
+    if (pointer && onInactiveTableDrop && inactiveTables) {
+      const table = tables.find((item) => {
+        if (!inactiveTables.has(item.id)) return false
+        const box = stage.findOne(`#${item.id}`)?.getClientRect()
+        return (
+          box !== undefined &&
+          pointer.x >= box.x &&
+          pointer.x <= box.x + box.width &&
+          pointer.y >= box.y &&
+          pointer.y <= box.y + box.height
+        )
+      })
+      if (table) onInactiveTableDrop(table.id)
     }
   }
 

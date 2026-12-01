@@ -151,14 +151,22 @@ export function useGuests(eventId: string | null, { refreshPaused = false }: { r
     [guests, refresh, releaseInviter]
   )
 
+  // Usunięty gość z osobą towarzyszącą - baza zdejmuje jej powiązanie (nowa
+  // wersja wiersza), więc lokalnie to samo i ciche odświeżenie.
   const removeGuest = useCallback(
     async (id: string) => {
       const wasInviter = guests.find((item) => item.id === id)?.is_inviter ?? false
+      const hadCompanion = guests.some((item) => item.companion_of_guest_id === id)
       await deleteGuest(id)
-      setGuests((current) => current.filter((item) => item.id !== id))
+      setGuests((current) =>
+        current
+          .filter((item) => item.id !== id)
+          .map((item) => (item.companion_of_guest_id === id ? { ...item, companion_of_guest_id: null } : item))
+      )
       if (wasInviter) releaseInviter(id)
+      else if (hadCompanion) void refresh()
     },
-    [guests, releaseInviter]
+    [guests, refresh, releaseInviter]
   )
 
   const addGroup = useCallback(

@@ -10,8 +10,11 @@ import {
   GUEST_EMAIL_PATTERN,
   GUEST_LIMITS,
   groupInviterValue,
+  guestDisplayName,
+  companionInviterValue,
   type GuestGroup,
 } from '@/types/guest'
+import { useCompanions } from './companionsContext'
 import { NEW_GROUP_VALUE, type GuestFormLayout, type GuestFormValues } from './guestFormModel'
 import { useInviterOptions } from './inviterOptionsContext'
 
@@ -271,6 +274,76 @@ export function PlusOneField({ form, idPrefix }: FieldProps) {
         Osoba towarzysząca
       </label>
     </div>
+  )
+}
+
+const companionCollator = new Intl.Collator('pl', { sensitivity: 'base' })
+
+// "Towarzyszy osobie" - wiąże osobę towarzyszącą z gościem (pary przy
+// stołach). Do wyboru goście bez osoby towarzyszącej, którzy sami nie są
+// osobą towarzyszącą. Gość, który ma już swoją osobę towarzyszącą, nie może
+// zostać czyjąś (bez łańcuchów - pilnuje tego też baza).
+export function CompanionField({
+  form,
+  idPrefix,
+  layout,
+  guestId,
+}: FieldProps & { guestId: string | null }) {
+  const id = `${idPrefix}-companion-of`
+  const { guests, companionOf } = useCompanions()
+  const ownCompanion = guestId ? companionOf(guestId) : null
+  const current = form.watch('companion_of')
+
+  if (ownCompanion) {
+    return (
+      <FieldShell id={id} label="Towarzyszy osobie" layout="stacked" className={layout === 'row' ? 'w-56' : undefined}>
+        <p id={id} className="py-2 text-sm text-muted-foreground">
+          Ma osobę towarzyszącą: {guestDisplayName(ownCompanion)}
+        </p>
+      </FieldShell>
+    )
+  }
+
+  const options = guests
+    .filter(
+      (guest) =>
+        guest.id !== guestId &&
+        !guest.companion_of_guest_id &&
+        (guest.id === current || !companionOf(guest.id) || companionOf(guest.id)?.id === guestId)
+    )
+    .map((guest) => ({ value: guest.id, label: guestDisplayName(guest) }))
+    .sort((a, b) => companionCollator.compare(a.label, b.label))
+
+  // Wybrana osoba podpowiada resztę: osoba towarzysząca, ta sama grupa i
+  // "od kogo" (gdy jeszcze puste).
+  const registration = form.register('companion_of', {
+    onChange: (event: { target: { value: string } }) => {
+      const main = guests.find((guest) => guest.id === event.target.value)
+      if (!main) return
+      form.setValue('is_plus_one', true, { shouldDirty: true })
+      // Imię nie jest już wymagane - zdejmuje ewentualny błąd "Podaj imię".
+      if (form.formState.errors.first_name) void form.trigger('first_name')
+      if (!form.getValues('group_id') && main.group_id) {
+        form.setValue('group_id', main.group_id, { shouldDirty: true })
+      }
+      if (!form.getValues('inviter')) {
+        const inviter = companionInviterValue(main)
+        if (inviter && inviter !== guestId) form.setValue('inviter', inviter, { shouldDirty: true })
+      }
+    },
+  })
+
+  return (
+    <FieldShell id={id} label="Towarzyszy osobie" layout="stacked" className={layout === 'row' ? 'w-56' : undefined}>
+      <NativeSelect id={id} className={inputSize(layout)} {...registration}>
+        <option value="">—</option>
+        {options.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </NativeSelect>
+    </FieldShell>
   )
 }
 

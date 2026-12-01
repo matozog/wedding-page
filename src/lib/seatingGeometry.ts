@@ -188,3 +188,26 @@ export const toRoomPoint = (table: { x: number; y: number; rotation: number }, p
     y: table.y + point.x * sin + point.y * cos,
   }
 }
+
+// Krzesła tuż obok danego (ten sam stół, ta sama strona blatu - krzesło
+// naprzeciwko jest dalej niż próg), od najbliższego. Do sadzania par.
+const NEIGHBOUR_DISTANCE = SEAT_PITCH * 1.6
+
+export const neighbourSeats = (
+  table: { shape: SeatingShape; capacity: number; seat_config: SeatConfig },
+  seatNumber: number
+): number[] => {
+  const { seats } = tableGeometry(table.shape, table.capacity, table.seat_config)
+  const seat = seats.find((item) => item.number === seatNumber)
+  if (!seat) return []
+
+  return seats
+    .filter((item) => item.number !== seatNumber)
+    .map((item) => ({ number: item.number, distance: Math.hypot(item.x - seat.x, item.y - seat.y) }))
+    .filter((item) => item.distance <= NEIGHBOUR_DISTANCE)
+    .sort(
+      (a, b) =>
+        a.distance - b.distance || Math.abs(a.number - seatNumber) - Math.abs(b.number - seatNumber) || a.number - b.number
+    )
+    .map((item) => item.number)
+}

@@ -920,6 +920,7 @@ export type Database = {
           address: string | null;
           age_group: Database["public"]["Enums"]["guest_age_group"];
           attendance: Database["public"]["Enums"]["attendance_likelihood"];
+          companion_of_guest_id: string | null;
           created_at: string;
           details_updated_at: string;
           diet: string | null;
@@ -947,6 +948,7 @@ export type Database = {
           address?: string | null;
           age_group?: Database["public"]["Enums"]["guest_age_group"];
           attendance?: Database["public"]["Enums"]["attendance_likelihood"];
+          companion_of_guest_id?: string | null;
           created_at?: string;
           details_updated_at?: string;
           diet?: string | null;
@@ -973,6 +975,7 @@ export type Database = {
           address?: string | null;
           age_group?: Database["public"]["Enums"]["guest_age_group"];
           attendance?: Database["public"]["Enums"]["attendance_likelihood"];
+          companion_of_guest_id?: string | null;
           created_at?: string;
           details_updated_at?: string;
           diet?: string | null;
@@ -996,6 +999,13 @@ export type Database = {
           user_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "guests_companion_of_fkey";
+            columns: ["event_id", "companion_of_guest_id"];
+            isOneToOne: false;
+            referencedRelation: "guests";
+            referencedColumns: ["event_id", "id"];
+          },
           {
             foreignKeyName: "guests_event_id_fkey";
             columns: ["event_id"];

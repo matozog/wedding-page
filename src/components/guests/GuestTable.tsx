@@ -4,10 +4,12 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronRight,
+  Link2,
   Mail,
   Pencil,
   Trash2,
   UserPlus,
+  UserRoundPlus,
 } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -26,6 +28,7 @@ import {
 import { AttendanceBadge } from './AttendanceBadge'
 import { LinkedAccountMark } from './LinkedAccountMark'
 import { GuestNeeds, GuestNotes } from './GuestNeeds'
+import { useCanAddCompanion, useCompanions } from './companionsContext'
 import { sectionTitle, type GuestSection } from './guestSections'
 import { useInviterOptions } from './inviterOptionsContext'
 
@@ -44,6 +47,8 @@ export type GuestListActions = {
   onToggleCollapsed: (key: string) => void
   // Filtr listy po gościach danej osoby zapraszającej.
   onShowInvitees: (inviterId: string) => void
+  // Nowa osoba towarzysząca powiązana z gościem (brak = bez edycji).
+  onAddCompanion?: (guest: Guest) => void
 }
 
 type GuestTableProps = GuestListActions & {
@@ -129,6 +134,29 @@ export function InviterBadge({
   )
 }
 
+// Druga osoba z pary: "towarzyszy: Jan" przy osobie towarzyszącej,
+// "os. towarzysząca: Anna" przy gościu.
+export function CompanionNote({ guest, className }: { guest: Guest; className?: string }) {
+  const { partnerOf } = useCompanions()
+  const partner = partnerOf(guest.id)
+
+  if (!partner) return null
+
+  const text =
+    partner.id === guest.companion_of_guest_id
+      ? `towarzyszy: ${guestDisplayName(partner)}`
+      : partner.first_name || partner.last_name
+        ? `os. towarzysząca: ${guestDisplayName(partner)}`
+        : 'z osobą towarzyszącą'
+
+  return (
+    <span className={cn('inline-flex items-center gap-1 text-xs text-muted-foreground', className)}>
+      <Link2 className="size-3 shrink-0" aria-hidden="true" />
+      {text}
+    </span>
+  )
+}
+
 function GuestNameCell({
   guest,
   onShowInvitees,
@@ -137,7 +165,7 @@ function GuestNameCell({
   onShowInvitees: (inviterId: string) => void
 }) {
   const tags = [
-    guest.is_plus_one && guest.first_name && 'os. towarzysząca',
+    guest.is_plus_one && guest.first_name && !guest.companion_of_guest_id && 'os. towarzysząca',
     guest.age_group !== 'ADULT' && AGE_GROUP_LABELS[guest.age_group].toLowerCase(),
   ].filter(Boolean)
 
@@ -147,6 +175,7 @@ function GuestNameCell({
         {guest.first_name ?? (guest.is_plus_one ? 'Osoba towarzysząca' : '—')}
       </span>
       {tags.length > 0 && <span className="text-xs text-muted-foreground">{tags.join(' · ')}</span>}
+      <CompanionNote guest={guest} />
       {guest.is_inviter && <InviterBadge guest={guest} onShowInvitees={onShowInvitees} />}
       <LinkedAccountMark guest={guest} />
       <GuestNeeds guest={guest} className="mt-0.5" />
@@ -189,6 +218,7 @@ function GuestRow({
   onEdit,
   onDelete,
   onShowInvitees,
+  onAddCompanion,
 }: {
   guest: Guest
   groupView: boolean
@@ -200,8 +230,10 @@ function GuestRow({
   // brak = bez usuwania (EDITOR)
   onDelete?: (guest: Guest) => void
   onShowInvitees: (inviterId: string) => void
+  onAddCompanion?: (guest: Guest) => void
 }) {
   const inviters = useInviterOptions()
+  const canAddCompanion = useCanAddCompanion(guest)
   const name = guestDisplayName(guest)
   const group = guest.group_id ? groupsById.get(guest.group_id) : undefined
 
@@ -265,6 +297,20 @@ function GuestRow({
             >
               <Pencil className="size-4" />
             </Button>
+            {onAddCompanion && canAddCompanion && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                disabled={actionsDisabled}
+                aria-label={`Dodaj osobę towarzyszącą: ${name}`}
+                title="Dodaj osobę towarzyszącą"
+                onClick={() => onAddCompanion(guest)}
+              >
+                <UserRoundPlus className="size-4" />
+              </Button>
+            )}
             {onDelete && (
               <Button
                 type="button"
@@ -423,6 +469,7 @@ export function GuestTable({
           onEdit={actions.onEdit}
           onDelete={actions.onDelete}
           onShowInvitees={actions.onShowInvitees}
+          onAddCompanion={actions.onAddCompanion}
         />
       )
     )
