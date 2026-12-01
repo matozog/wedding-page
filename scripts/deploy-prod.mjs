@@ -42,14 +42,24 @@ const fail = (msg) => {
 //   capture - stdout do zmiennej (stdin i stderr w terminalu: CLI może
 //             zapytać o hasło)
 //   quiet   - stdout i stderr do zmiennych (komendy bez interakcji)
-const run = (command, { capture = false, quiet = false } = {}) => {
+//   combined - stdout i stderr do jednej zmiennej i na ekran (CLI Supabase
+//             część komunikatów, np. listę migracji, pisze na stderr)
+const run = (command, { capture = false, quiet = false, combined = false } = {}) => {
   const result = spawnSync(command, {
     cwd: root,
     shell: true,
     encoding: 'utf8',
-    stdio: quiet ? ['ignore', 'pipe', 'pipe'] : capture ? ['inherit', 'pipe', 'inherit'] : 'inherit',
+    stdio: quiet ? ['ignore', 'pipe', 'pipe'] : capture || combined ? ['inherit', 'pipe', combined ? 'pipe' : 'inherit'] : 'inherit',
   })
-  return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
+  const stdout = result.stdout ?? ''
+  const stderr = result.stderr ?? ''
+  if (combined) {
+    process.stdout.write(stdout)
+    process.stderr.write(stderr)
+    return { status: result.status, stdout: `${stdout}
+${stderr}`, stderr: '' }
+  }
+  return { status: result.status, stdout, stderr }
 }
 
 const must = (command, message, opts) => {
@@ -190,7 +200,7 @@ if (pending.length === 0 && ahead === 0) {
 // Próba migracji - lista z CLI musi się zgadzać z wyliczoną powyżej.
 const checkDryRun = () => {
   step('Produkcja: próba migracji (db push --dry-run)')
-  const output = must(supabase('db push --remote --dry-run'), 'Próba migracji nie powiodła się.', { capture: true })
+  const output = must(supabase('db push --remote --dry-run'), 'Próba migracji nie powiodła się.', { combined: true })
   const listed = [...new Set(output.match(/\b\d{14}(?=_)/g) ?? [])].sort()
   const expected = pending.map(versionOf)
   if (JSON.stringify(listed) !== JSON.stringify(expected)) {
