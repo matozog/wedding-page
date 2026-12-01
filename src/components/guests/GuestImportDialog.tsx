@@ -13,7 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { getErrorCode } from '@/lib/eventApi'
 import { fetchGuestList, importGuests } from '@/lib/guestsApi'
-import { GuestFileError, importPayload, planGuestImport, type GuestImportPlan } from '@/lib/guestSpreadsheet'
+import { GuestFileError, planGuestImport, skippedGuestIds, type GuestImportPlan } from '@/lib/guestSpreadsheet'
 import { readGuestFile } from '@/lib/guestXlsx'
 import { countPl } from '@/lib/plural'
 
@@ -34,7 +34,9 @@ type GuestImportDialogProps = {
 type Step =
   | { kind: 'pick' }
   | { kind: 'reading'; fileName: string }
-  | { kind: 'preview'; fileName: string; plan: GuestImportPlan }
+  // full - wszystkie wiersze z pliku; withoutChanged - plan policzony od nowa
+  // bez gości zmienionych po eksporcie (domyślny wybór).
+  | { kind: 'preview'; fileName: string; full: GuestImportPlan; withoutChanged: GuestImportPlan }
 
 export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: GuestImportDialogProps) {
   const id = useId()
@@ -74,9 +76,14 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
     try {
       // Porównujemy z aktualnym stanem bazy, nie z listą wczytaną wcześniej.
       const [sheets, current] = await Promise.all([readGuestFile(file), fetchGuestList(eventId)])
-      const plan = planGuestImport(sheets, { eventId, guests: current.guests, groups: current.groups })
+      const ctx = { eventId, guests: current.guests, groups: current.groups }
+      const full = planGuestImport(sheets, ctx)
+      const withoutChanged =
+        full.changedSinceExport.length > 0
+          ? planGuestImport(sheets, ctx, { skipIds: skippedGuestIds(full) })
+          : full
       setOverwriteChanged(false)
-      setStep({ kind: 'preview', fileName: file.name, plan })
+      setStep({ kind: 'preview', fileName: file.name, full, withoutChanged })
     } catch (err) {
       console.error('Guest import read error:', err)
       setStep({ kind: 'pick' })
@@ -90,12 +97,17 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
     }
   }
 
-  const plan = step.kind === 'preview' ? step.plan : null
-  const changedSinceExport = plan?.changedSinceExport ?? []
+  const fullPlan = step.kind === 'preview' ? step.full : null
+  // Plan, który zostanie wysłany - z gośćmi zmienionymi po eksporcie albo bez.
+  const plan = step.kind === 'preview' ? (overwriteChanged ? step.full : step.withoutChanged) : null
+  const changedSinceExport = fullPlan?.changedSinceExport ?? []
   const skipped = overwriteChanged ? 0 : changedSinceExport.length
-  const updated = plan ? plan.updated - skipped : 0
+  const updated = plan?.updated ?? 0
   const changes = plan ? plan.created + updated : 0
   const canImport = plan !== null && plan.errors.length === 0 && changes > 0
+  // Błędy, które pojawiają się dopiero po pominięciu zmienionych gości (np.
+  // "Od kogo" wskazuje pominiętą osobę).
+  const skipCausesErrors = skipped > 0 && fullPlan !== null && plan !== null && plan.errors.length > fullPlan.errors.length
 
   const handleImport = async () => {
     if (!plan || !canImport || busyRef.current) return
@@ -104,7 +116,7 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
     setError(null)
 
     try {
-      await importGuests(eventId, importPayload(plan, overwriteChanged))
+      await importGuests(eventId, plan.payload)
       await onImported()
       reset()
       onOpenChange(false)
@@ -230,6 +242,12 @@ export function GuestImportDialog({ open, eventId, onOpenChange, onImported }: G
                     {countPl(plan.errors.length, 'błąd', 'błędy', 'błędów')} w pliku. Popraw je i wczytaj plik
                     ponownie, nic nie zostało zapisane.
                   </p>
+                  {skipCausesErrors && (
+                    <p className="mt-1 text-sm text-destructive">
+                      Część błędów wynika z pominięcia gości zmienionych po eksporcie - zaznacz „Nadpisz także tych
+                      gości danymi z pliku” albo popraw plik.
+                    </p>
+                  )}
                   <ul className="mt-2 max-h-48 list-none overflow-y-auto text-sm">
                     {plan.errors.slice(0, SHOWN_ERRORS).map((item, index) => (
                       <li key={`${item.row}-${index}`}>

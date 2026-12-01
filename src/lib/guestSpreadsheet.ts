@@ -184,14 +184,15 @@ export type GuestImportPlan = {
   payload: { groups: ImportGroupPayload[]; guests: ImportGuestPayload[] }
 }
 
+// key = ID gościa (zmienione wiersze zawsze mają ID).
 export type ChangedSinceExport = { row: number; key: string; name: string; changedAt: string }
 
-// Payload bez gości zmienionych po eksporcie (domyślny wybór w podglądzie).
-export const importPayload = (plan: GuestImportPlan, overwriteChanged: boolean) => {
-  if (overwriteChanged || plan.changedSinceExport.length === 0) return plan.payload
-  const skipped = new Set(plan.changedSinceExport.map((item) => item.key))
-  return { ...plan.payload, guests: plan.payload.guests.filter((guest) => !skipped.has(guest.key)) }
-}
+// ID gości do pominięcia (domyślnie: zmienieni po eksporcie). Plan liczy się
+// wtedy od nowa (planGuestImport z skipIds), a nie przez wycięcie wierszy z
+// gotowego planu - inne wiersze mogą zależeć od pominiętych (np. "Od kogo"
+// wskazuje osobę, która zapraszającą zostaje dopiero w pliku).
+export const skippedGuestIds = (plan: GuestImportPlan): ReadonlySet<string> =>
+  new Set(plan.changedSinceExport.map((item) => item.key))
 
 export type ParsedSheets = { name: string; rows: CellValue[][] }[]
 
@@ -285,7 +286,17 @@ type ImportContext = {
   groups: readonly GuestGroup[]
 }
 
-export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): GuestImportPlan => {
+type ImportOptions = {
+  // Wiersze tych gości zostają jak w bazie: bez zapisu, a "Od kogo" innych
+  // wierszy widzi ich stan z bazy (np. czy są zapraszającymi).
+  skipIds?: ReadonlySet<string>
+}
+
+export const planGuestImport = (
+  sheets: ParsedSheets,
+  ctx: ImportContext,
+  { skipIds }: ImportOptions = {}
+): GuestImportPlan => {
   const info = readInfo(sheets)
 
   if (info && info.version > GUEST_FILE_VERSION) {
@@ -418,6 +429,9 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
     seenIds.set(item.id, item.row)
   }
 
+  // Pominięci goście zostają jak w bazie - dalej tylko wiersze do zapisu.
+  const rows = skipIds?.size ? parsed.filter((item) => !(item.id && skipIds.has(item.id))) : parsed
+
   // --- grupy ------------------------------------------------------------------
   const existingGroups = new Map<string, GuestGroup[]>()
   for (const group of ctx.groups) {
@@ -443,7 +457,7 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
   }
 
   // --- osoby zapraszające (stan po imporcie) ----------------------------------
-  const inFile = new Set(parsed.map((item) => item.id).filter((id): id is string => id !== null))
+  const inFile = new Set(rows.map((item) => item.id).filter((id): id is string => id !== null))
   const rowKey = (item: ParsedRow) => item.id ?? `r${item.row}`
   const inviters = new Map<string, { id: string | null; key: string }[]>()
   const addInviter = (name: string, ref: { id: string | null; key: string }) => {
@@ -455,7 +469,7 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
       addInviter(guestDisplayName(guest), { id: guest.id, key: guest.id })
     }
   }
-  for (const item of parsed) {
+  for (const item of rows) {
     if (item.is_inviter) {
       addInviter(guestDisplayName(item), { id: item.id, key: rowKey(item) })
     }
@@ -469,7 +483,7 @@ export const planGuestImport = (sheets: ParsedSheets, ctx: ImportContext): Guest
   const changedSinceExport: ChangedSinceExport[] = []
   const exportedAt = !foreignFile ? (info?.exportedAt ?? null) : null
 
-  for (const item of parsed) {
+  for (const item of rows) {
     const { group_id, group_key, group } = groupRef(item)
 
     let inviterId: string | null = null

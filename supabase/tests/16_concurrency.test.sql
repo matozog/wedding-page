@@ -146,6 +146,27 @@ select is((public.get_seating_plan(:'ev') ->> 'layout_version')::int, 3, 'unchec
 select public.import_seating_plan(:'ev', '{"width": 2000, "height": 1200}', '[]', '[]', '[]');
 select is((public.get_seating_plan(:'ev') ->> 'layout_version')::int, 4, 'plan import raises the version');
 
+-- linked account (user_id) is not a "detail" -----------------------------------------
+reset role;
+set session_replication_role = replica;
+update public.guests set details_updated_at = '2020-01-01T00:00:00Z' where id = :'g3';
+set session_replication_role = origin;
+-- a pending request - guests_check_user_link allows linking only through one
+insert into public.attendance_requests (event_id, user_id) values (:'ev', :E);
+
+select pg_temp.act_as(:A);
+update public.guests set user_id = :E where id = :'g3';
+select is((select details_updated_at from public.guests where id = :'g3'), '2020-01-01T00:00:00Z'::timestamptz,
+  'linking an account does not change details_updated_at');
+
+select public.unlink_guest_profile(:'g3');
+select is((select details_updated_at from public.guests where id = :'g3'), '2020-01-01T00:00:00Z'::timestamptz,
+  'unlinking an account does not change details_updated_at');
+
+update public.guests set user_id = :E, notes = 'linked' where id = :'g3';
+select ok((select details_updated_at = now() from public.guests where id = :'g3'),
+  'a field changed together with the link still changes details_updated_at');
+
 reset role;
 select * from finish();
 rollback;
