@@ -110,7 +110,8 @@ const untrackedMigrations = must('git status --porcelain -- supabase/migrations'
 if (untrackedMigrations) fail(`W supabase/migrations są pliki spoza commita:\n${untrackedMigrations}`)
 ok('brak niezacommitowanych zmian')
 
-must(`git fetch origin ${BRANCH}`, 'Nie udało się pobrać origin.', { quiet: true })
+// Bez przechwytywania - ssh może zapytać w terminalu o hasło do klucza.
+must(`git fetch origin ${BRANCH}`, 'Nie udało się pobrać origin (dostęp SSH do GitHuba?).')
 const [behind, ahead] = must(`git rev-list --left-right --count origin/${BRANCH}...${BRANCH}`, 'Nie udało się porównać z origin.', {
   quiet: true,
 })
@@ -247,7 +248,7 @@ if (pending.length > 0) {
 step(`Git: push ${BRANCH}`)
 if (ahead > 0) {
   must(`git push origin ${BRANCH}`, 'git push nie powiódł się.')
-  must(`git fetch origin ${BRANCH}`, 'Nie udało się pobrać origin po pushu.', { quiet: true })
+  must(`git fetch origin ${BRANCH}`, 'Nie udało się pobrać origin po pushu.')
   const remoteSha = must(`git rev-parse origin/${BRANCH}`, 'Nie udało się odczytać origin.', { quiet: true })
   if (remoteSha !== headSha) fail(`origin/${BRANCH} (${remoteSha}) różni się od lokalnego ${BRANCH} (${headSha}).`)
   ok(`origin/${BRANCH} = ${headSha.slice(0, 7)}`)
