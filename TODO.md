@@ -43,6 +43,18 @@
 
 ## Zrobione
 
+- [x] **12. Ukryta lista zakupów - bez kafelka w zarządzaniu**
+  - Zrobione (commit `1f8cd24`, na lokalnym `em`): gdy sekcja „Lista zakupów” jest ukryta, kafelka nie ma w „Zarządzaniu” (dla wszystkich, także ADMIN-a), a wejście na `/management/shopping` przekierowuje do „Zarządzania”. Gdy podsumowanie się nie wczyta, kafelek zostaje jako link.
+  - Baza bez zmian: organizator nadal może dodawać przy ukrytej sekcji, ale UI nie daje już do tego drogi (żeby przygotować listę, trzeba włączyć sekcję).
+  - Nie zrobione (świadomie): ta sama zasada dla innych kafelków („Potwierdzenia”, „Plan sali”).
+
+- [x] **13. Zakończone wydarzenie - lista zakupów tylko do podglądu**
+  - Zrobione (commit `1f8cd24`, na lokalnym `em`): po „Zakończ wydarzenie” nikt (gość, EDITOR, ADMIN, super admin) nie dodaje, nie edytuje, nie usuwa pozycji ani się nie przypisuje; na stronie i w panelu informacja „tylko do podglądu”, bez przycisków. Po ponownym otwarciu edycja wraca. Wyjście z wydarzenia nadal zwalnia przypisania.
+  - Zasada dla przyszłych sekcji edytowanych przez gości: w bazie `is_event_closed()` w helperze dostępu / RPC sekcji, w UI prop `readOnly` z `page.event.closed_at` (opis w migracji `20261201130000_closed_event_read_only`).
+  - Teksty przy „Zakończ wydarzenie” i w podglądzie sekcji zaktualizowane; test `19_closed_event_read_only`.
+  - **Do wdrożenia**: `db push --linked` z migracją `20261201130000_closed_event_read_only` (razem z migracjami z pkt 11 i 3), potem `git push origin em`.
+  - Do ustalenia: galeria zdjęć - czy blokować dodawanie zdjęć po zakończeniu (teraz działa, zdjęcia zwykle spływają po weselu).
+
 - [x] **11. Potwierdzanie obecności przez gości, kolejność sekcji, zakończenie wydarzenia**
   - Zrobione (commity `332344d` i `0d70b43`, na lokalnym `em`):
     - kolejność sekcji strony: przyciski ↑/↓ w „Sekcjach strony” (ADMIN wydarzenia i super admin), strona i menu w zapisanej kolejności, stopka zawsze na końcu; `event_sections.position`, RPC `set_event_section_order`;
