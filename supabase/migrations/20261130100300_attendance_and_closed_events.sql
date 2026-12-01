@@ -64,8 +64,13 @@ using (public.has_event_role(event_id, array['ADMIN']::public.event_role[]));
 -- guests.user_id may point only at someone with an active request in the
 -- event - the panel links accounts through requests, nobody links a random
 -- profile (direct UPDATE by the ADMIN included).
--- SECURITY INVOKER: the ADMIN reads requests of the event through RLS;
--- SECURITY DEFINER callers (withdraw, leave trigger) only clear user_id.
+-- Linking and unlinking is ADMIN only: an EDITOR may update guests (seating),
+-- but a direct write of user_id by the API role (current_user =
+-- 'authenticated') needs the ADMIN role, the same as assign_attendance /
+-- unlink_guest_profile (SECURITY INVOKER, so they pass through here too).
+-- SECURITY DEFINER callers (withdraw, leave trigger) and FK actions (profile
+-- deleted -> set null) run as the table owner and only clear user_id.
+-- SECURITY INVOKER: the ADMIN reads requests of the event through RLS.
 -- -----------------------------------------------------------------------------
 create function public.guests_check_user_link()
 returns trigger
@@ -73,6 +78,17 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if current_user in ('authenticated', 'anon')
+     and (
+       (tg_op = 'INSERT' and new.user_id is not null)
+       or (tg_op = 'UPDATE'
+           and (new.user_id is distinct from old.user_id
+                or (new.user_id is not null and new.event_id is distinct from old.event_id)))
+     )
+     and not public.has_event_role(new.event_id, array['ADMIN']::public.event_role[]) then
+    raise exception 'Tylko administrator wydarzenia może przypisywać konta do gości.' using errcode = 'PT403';
+  end if;
+
   if new.user_id is not null
      and (tg_op = 'INSERT' or new.user_id is distinct from old.user_id or new.event_id is distinct from old.event_id)
      and not exists (

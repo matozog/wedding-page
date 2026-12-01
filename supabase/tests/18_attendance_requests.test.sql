@@ -120,6 +120,12 @@ select pg_temp.act_as(:E);
 select is((select count(*)::int from public.list_attendance_requests(:'ev')), 3, 'EDITOR lists requests');
 select throws_ok(format($$select public.assign_attendance(%L, %L, %L)$$, :'ev', :H, :'jan'), 'PT403', null, 'EDITOR cannot assign');
 select throws_ok(format($$select public.dismiss_attendance_request(%L, %L)$$, :'ev', :G), 'PT403', null, 'EDITOR cannot dismiss');
+select throws_ok(format($$update public.guests set user_id = %L where id = %L$$, :H, :'jan'), 'PT403', null,
+                 'EDITOR cannot link by direct UPDATE despite a pending request');
+select throws_ok(format($$insert into public.guests (event_id, first_name, user_id) values (%L, 'Nowy', %L)$$, :'ev', :G), 'PT403', null,
+                 'EDITOR cannot insert a linked guest');
+select lives_ok(format($$update public.guests set notes = 'stolik przy oknie' where id = %L$$, :'jan'),
+                'EDITOR still edits other guest fields');
 
 -- ADMIN assigns -----------------------------------------------------------------------
 select pg_temp.act_as(:B);
@@ -153,7 +159,10 @@ select is(public.request_attendance(:'ev'), 'CONFIRMED', 'request after confirma
 -- unlink -------------------------------------------------------------------------------
 select pg_temp.act_as(:E);
 select throws_ok(format($$select public.unlink_guest_profile(%L)$$, :'jan'), 'PT403', null, 'EDITOR cannot unlink');
+select throws_ok(format($$update public.guests set user_id = null where id = %L$$, :'jan'), 'PT403', null,
+                 'EDITOR cannot unlink by direct UPDATE');
 select pg_temp.act_as(:B);
+select ok((select user_id = :H from public.guests where id = :'jan'), 'link survived the EDITOR attempts');
 select lives_ok(format($$select public.unlink_guest_profile(%L)$$, :'jan'), 'ADMIN unlinks');
 select ok((select user_id is null and attendance = 'CONFIRMED' from public.guests where id = :'jan'),
           'unlinked, attendance left as is');
@@ -241,6 +250,13 @@ select lives_ok(format($$select public.set_event_closed(%L, false)$$, :'ev'), 's
 select ok((select closed_at is null from public.events where id = :'ev'), 'event open again');
 select pg_temp.act_as(:G);
 select is(public.request_attendance(:'ev'), 'PENDING', 'requests accepted again');
+
+-- deleted account (FK set null runs as the table owner) ------------------------------
+select pg_temp.act_as(:B);
+select public.assign_attendance(:'ev', :G, :'basia');
+reset role;
+select lives_ok(format($$delete from auth.users where id = %L$$, :G), 'deleting a linked account still works');
+select ok((select user_id is null from public.guests where id = :'basia'), 'deleted account unlinked from the guest');
 
 -- no session ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '', true);

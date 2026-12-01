@@ -140,6 +140,10 @@ select lives_ok(format($$insert into public.event_blog_comments (thread_id, body
 reset role;
 select id as c_ola from public.event_blog_comments where body = 'Ja!' \gset
 select id as c_ala from public.event_blog_comments where body = 'Super' \gset
+-- both comments share now() of this transaction - make 'Ja!' clearly older,
+-- otherwise "oldest first" falls back to the random id order
+update public.event_blog_comments set created_at = created_at - interval '1 minute', updated_at = updated_at - interval '1 minute'
+where id = :'c_ola';
 select ok((select event_id = :'ev' from public.event_blog_comments where id = :'c_ola'), 'comment event_id from its thread');
 
 select pg_temp.act_as(:G1);
