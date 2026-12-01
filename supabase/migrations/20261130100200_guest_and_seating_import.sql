@@ -2,10 +2,11 @@
 -- Concurrent edits: detect a conflict on save instead of "last write wins".
 --
 --   * guests.details_updated_at - changes only when a field edited in the
---     guest form changes (not on seating: table_id / seat_number). The client
---     saves with `.eq('details_updated_at', <value it edited>)` - 0 rows means
---     somebody changed the guest in the meantime. Seating a guest does not
---     cause false conflicts for someone editing the same guest on the list.
+--     guest form changes (not on seating: table_id / seat_number, not on the
+--     account link: user_id). The client saves with
+--     `.eq('details_updated_at', <value it edited>)` - 0 rows means somebody
+--     changed the guest in the meantime. Seating a guest does not cause false
+--     conflicts for someone editing the same guest on the list.
 --   * import_guests - an updated row may carry expected_details_updated_at;
 --     a mismatch rolls the whole import back (PT409). Rows without it (older
 --     clients) are not checked.
@@ -14,8 +15,8 @@
 --     p_expected_version; a mismatch raises PT409 and saves nothing (null =
 --     no check, older clients). get_seating_plan returns layout_version.
 --
--- Security and grants unchanged (same as 20261130110000_guest_import.sql,
--- 20261130110100_seating_import.sql, 20261125140000_seating_landmark_order.sql).
+-- Security and grants as in import_guests / import_seating_plan below and
+-- 20261125140000_seating_landmark_order.sql.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -24,8 +25,13 @@
 alter table public.guests
   add column details_updated_at timestamptz not null default now();
 
--- Every column except the technical ones and the seat counts as "details",
--- so a column added later is covered without touching this function.
+-- Every column except the technical ones, the seat and the linked account
+-- counts as "details", so a column added later is covered without touching
+-- this function. user_id changes through the attendance RPCs, the leave
+-- trigger and withdraw_my_attendance (20261130100300_attendance_and_closed_events),
+-- not in the guest form - counting it gave organisers false conflicts and the
+-- XLSX import flagged the guest as changed. A link that also changes
+-- attendance still raises the version through that column.
 create function public.guests_set_details_updated_at()
 returns trigger
 language plpgsql
@@ -34,9 +40,9 @@ as $$
 begin
   if tg_op = 'INSERT' then
     new.details_updated_at := now();
-  elsif (to_jsonb(new) - array['updated_at', 'details_updated_at', 'table_id', 'seat_number'])
+  elsif (to_jsonb(new) - array['updated_at', 'details_updated_at', 'table_id', 'seat_number', 'user_id'])
         is distinct from
-        (to_jsonb(old) - array['updated_at', 'details_updated_at', 'table_id', 'seat_number']) then
+        (to_jsonb(old) - array['updated_at', 'details_updated_at', 'table_id', 'seat_number', 'user_id']) then
     new.details_updated_at := now();
   else
     -- not settable by clients
@@ -61,10 +67,37 @@ revoke execute on function public.guests_set_details_updated_at() from public, a
 alter table public.seating_rooms
   add column layout_version integer not null default 0 check (layout_version >= 0);
 
--- -----------------------------------------------------------------------------
--- import_guests - optional expected_details_updated_at per updated row
--- -----------------------------------------------------------------------------
-create or replace function public.import_guests(p_event_id uuid, p_groups jsonb, p_guests jsonb)
+-- =============================================================================
+-- Guest list import (XLSX in the panel).
+--
+-- The client parses the spreadsheet, validates rows, compares them with the
+-- current list and sends only the changes, with references already resolved:
+--
+--   p_groups  [{ key, name }]                       groups to create
+--   p_guests  [{ id | null, key,                    id = update, null = insert
+--                group_id | group_key | null,
+--                inviter_id | inviter_key | null, invited_jointly,
+--                first_name, last_name, attendance, age_group,
+--                is_plus_one, is_inviter, phone, email, address,
+--                needs_accommodation, needs_transport, notes }]
+--
+-- *_key points at a group / guest created by the same import. Everything runs
+-- in one transaction - any error rolls the whole import back. Nothing is
+-- deleted.
+--
+-- SECURITY INVOKER: the guests / guest_groups RLS policies (ADMIN and EDITOR
+-- add and edit) apply as for single edits. The panel offers import to the
+-- ADMIN only (UI decision). Column limits, enums, the inviter rules and the
+-- (event_id, ...) foreign keys are enforced by the existing constraints and
+-- triggers.
+--
+-- Order: groups -> guest fields (incl. is_inviter) -> "od kogo". The inviter
+-- check trigger needs the target's is_inviter already set, and a guest that
+-- stops being an inviter releases its invitees first (guests_release_invitees),
+-- then the rows from the file get the inviter they name.
+-- =============================================================================
+
+create function public.import_guests(p_event_id uuid, p_groups jsonb, p_guests jsonb)
 returns jsonb
 language plpgsql
 security invoker
@@ -214,6 +247,9 @@ begin
   return jsonb_build_object('created', v_created, 'updated', v_updated, 'groups_created', v_groups);
 end;
 $$;
+
+revoke execute on function public.import_guests(uuid, jsonb, jsonb) from public, anon;
+grant  execute on function public.import_guests(uuid, jsonb, jsonb) to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- save_seating_layout - new p_expected_version (signature change: the old
@@ -371,10 +407,31 @@ $$;
 revoke execute on function public.save_seating_layout(uuid, jsonb, jsonb, jsonb, boolean, integer) from public, anon;
 grant  execute on function public.save_seating_layout(uuid, jsonb, jsonb, jsonb, boolean, integer) to authenticated;
 
--- -----------------------------------------------------------------------------
--- import_seating_plan - raises layout_version
--- -----------------------------------------------------------------------------
-create or replace function public.import_seating_plan(
+-- =============================================================================
+-- Seating plan import (restoring a JSON backup from the editor).
+--
+-- Replaces the whole plan of the event in one transaction: all seats are
+-- freed, tables and landmarks are recreated from the file (new ids), the room
+-- size is overwritten and the seats from the file are assigned again.
+--
+--   p_room       { width, height }
+--   p_tables     [{ id, name, shape, capacity, x, y, rotation, seat_config }]
+--                id = the table's id in the file (any text key)
+--   p_landmarks  [{ label, x, y, width, height, rotation }]   (order kept)
+--   p_seats      [{ table_id, seat_number, guest_id }]        table_id = file key
+--
+-- Seats are skipped (counted in "skipped"), not errors, when the guest is not
+-- in this event (deleted since the backup, or a file from another event - the
+-- panel then sends no seats at all), the table key is unknown, the seat number
+-- is out of range, or the seat / guest was already used by an earlier entry.
+-- The published flag stays as it is.
+--
+-- SECURITY INVOKER like save_seating_layout(): ADMIN and EDITOR (RLS on
+-- seating_* and guests). Limits as in save_seating_layout(); the rest
+-- (names, shapes, capacity, room size) is enforced by the table constraints.
+-- =============================================================================
+
+create function public.import_seating_plan(
   p_event_id  uuid,
   p_room      jsonb,
   p_tables    jsonb,
@@ -523,6 +580,9 @@ begin
   return jsonb_build_object('seated', v_seated, 'skipped', v_skipped);
 end;
 $$;
+
+revoke execute on function public.import_seating_plan(uuid, jsonb, jsonb, jsonb, jsonb) from public, anon;
+grant  execute on function public.import_seating_plan(uuid, jsonb, jsonb, jsonb, jsonb) to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- get_seating_plan - returns layout_version

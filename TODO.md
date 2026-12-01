@@ -50,9 +50,9 @@
 
 - [x] **13. Zakończone wydarzenie - lista zakupów tylko do podglądu**
   - Zrobione (commit `1f8cd24`, na lokalnym `em`): po „Zakończ wydarzenie” nikt (gość, EDITOR, ADMIN, super admin) nie dodaje, nie edytuje, nie usuwa pozycji ani się nie przypisuje; na stronie i w panelu informacja „tylko do podglądu”, bez przycisków. Po ponownym otwarciu edycja wraca. Wyjście z wydarzenia nadal zwalnia przypisania.
-  - Zasada dla przyszłych sekcji edytowanych przez gości: w bazie `is_event_closed()` w helperze dostępu / RPC sekcji, w UI prop `readOnly` z `page.event.closed_at` (opis w migracji `20261201130000_closed_event_read_only`).
+  - Zasada dla przyszłych sekcji edytowanych przez gości: w bazie `is_event_closed()` w helperze dostępu / RPC sekcji, w UI prop `readOnly` z `page.event.closed_at` (opis w migracji `20261130100300_attendance_and_closed_events`).
   - Teksty przy „Zakończ wydarzenie” i w podglądzie sekcji zaktualizowane; test `19_closed_event_read_only`.
-  - **Do wdrożenia**: `db push --linked` z migracją `20261201130000_closed_event_read_only` (razem z migracjami z pkt 11 i 3), potem `git push origin em`.
+  - **Do wdrożenia**: `db push --linked` z migracjami `20261130100000`–`20261130100300` (wspólne z pkt 11 i 3, wchodzą razem), potem `git push origin em`.
   - Do ustalenia: galeria zdjęć - czy blokować dodawanie zdjęć po zakończeniu (teraz działa, zdjęcia zwykle spływają po weselu).
 
 - [x] **11. Potwierdzanie obecności przez gości, kolejność sekcji, zakończenie wydarzenia**
@@ -63,7 +63,7 @@
     - po przypisaniu sekcja znika, w nagłówku plakietka ✓ z oknem szczegółów i „Wycofaj potwierdzenie” (odpina gościa, „Pewna obecność” wraca na „Nieustalone”, admin widzi to w „Wycofane”);
     - „Zakończ wydarzenie” w ustawieniach ogólnych (tylko ręcznie, można cofnąć): bez nowych zgłoszeń i wycofań, plakietka zostaje;
     - baza: `attendance_requests`, `guests.user_id` tylko na podstawie zgłoszenia, `events.closed_at`, wyjście z wydarzenia usuwa zgłoszenie i przypisanie; testy `17_section_order`, `18_attendance_requests`.
-  - **Do wdrożenia**: `db push --linked` z migracjami `20261201110000_section_order`, `20261201120000_attendance_section_enum`, `20261201120050_event_closing`, `20261201120100_attendance_requests` (po migracji z pkt 3), potem `git push origin em`.
+  - **Do wdrożenia**: `db push --linked` z migracjami `20261130100000`–`20261130100300` (wspólne z pkt 3 i 13, wchodzą razem), potem `git push origin em`.
   - Nie zrobione (świadomie): zgłaszanie nieobecności („Nie dam rady”), zmiany statusu na żywo (gość widzi je po odświeżeniu lub powrocie do karty), automatyczne zamykanie wydarzenia po dacie.
 
 - [x] **3. Współbieżność – kilka osób edytuje w tym samym czasie**
@@ -75,7 +75,7 @@
     - plan stołów: `seating_rooms.layout_version`; zapis ze starej wersji odrzucony, do wyboru „Wczytaj aktualny” albo „Nadpisz”; publikacja nie zmienia wersji;
     - lista gości odświeża się po cichu po powrocie do karty (nie w trakcie edycji wiersza).
   - Nie zrobione (świadomie): grupy gości (ostatni zapis wygrywa), informacja, kto ostatnio zmienił, zmiany na żywo (realtime).
-  - **Do wdrożenia**: najpierw `db push --linked` z migracją `20261201100000_concurrency_checks`, potem `git push origin em` (razem z pkt 11).
+  - **Do wdrożenia**: najpierw `db push --linked` z migracjami `20261130100000`–`20261130100300` (wspólne z pkt 11 i 13), potem `git push origin em`.
 
 - [x] **1. Nawigacja super admina do edycji wydarzeń**
   - W panelu zarządzania super admin powinien mieć bezpośrednie przejście do edycji wydarzenia (teraz musi przeklikiwać się przez 2 strony).
@@ -83,7 +83,7 @@
   - Zrobione na gałęzi `claude/event-admin-config` (zmergowane do `em`):
     - „Wejdź” na liście wydarzeń prowadzi na stronę wydarzenia; ikona ⚙ „Konfiguracja strony” zostaje;
     - super admin ma w nagłówku zarządzania przycisk „Wydarzenia” (lista wydarzeń);
-    - ADMIN wydarzenia konfiguruje je sam: kafelek „Konfiguracja strony” w zarządzaniu (`/management/config`), cała konfiguracja (nazwa, data, kod dostępu, udostępnianie, motyw, sekcje, zdjęcia); EDITOR jej nie widzi, baza go odrzuca (migracja `20261130100000_event_admin_config`).
+    - ADMIN wydarzenia konfiguruje je sam: kafelek „Konfiguracja strony” w zarządzaniu (`/management/config`), cała konfiguracja (nazwa, data, kod dostępu, udostępnianie, motyw, sekcje, zdjęcia); EDITOR jej nie widzi, baza go odrzuca (migracja `20261130100100_event_admin_config`).
 
 - [x] **4. Przejście z panelu wydarzeń na publiczną stronę wydarzenia**
   - Teraz przycisk „Wejdź” na liście wydarzeń otwiera panel admina wydarzenia, a nie stronę, którą widzą goście.
