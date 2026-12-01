@@ -72,7 +72,29 @@ VITE_FACEBOOK_APP_ID=<identyfikator aplikacji>
 
 ## Deploy
 
-Branch `em` → `em.ozogowie.pl` (Cloudflare Worker `wedding-page-em`):
+Branch `em` → `em.ozogowie.pl` (Cloudflare Worker `wedding-page-em`, Workers Builds wdraża front po pushu na `em`; baza: Supabase `emcmwngdsyfwzonrblnj`).
+
+Wdrożenie jedną komendą (z gałęzi `em`, po commicie):
+
+```sh
+npm run deploy:prod -- --dry-run   # same kontrole i próba migracji, bez zmian
+npm run deploy:prod                # pełne wdrożenie
+```
+
+Skrypt `scripts/deploy-prod.mjs` zatrzymuje się na pierwszym błędzie. Kolejno:
+
+1. git - gałąź `em`, brak niezacommitowanych zmian, `em` nie jest za `origin/em`,
+2. powiązany projekt Supabase (`supabase/.temp/project-ref`),
+3. lint, build, reset lokalnej bazy (pyta - kasuje lokalne dane) i testy bazy,
+4. stan migracji na produkcji - stop, gdy produkcja ma migrację spoza repo albo nowa jest starsza od wdrożonej,
+5. potwierdzenie (wpisanie refa projektu),
+6. kopia zapasowa produkcji (schemat + dane) do `backups/` (ignorowane przez git),
+7. `db push --dry-run`, `db push`, sprawdzenie listy migracji,
+8. `git push origin em` (front wdraża potem Workers Builds - log buildu i stronę sprawdzasz sam).
+
+Hasło do bazy produkcyjnej CLI pobiera w terminalu albo ze zmiennej `SUPABASE_DB_PASSWORD`.
+
+Ręcznie (bez skryptu): `npx supabase db push --remote`, potem `git push origin em`. Sam front bez Workers Builds:
 
 ```sh
 npm run build

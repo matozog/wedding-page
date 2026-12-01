@@ -26,3 +26,6 @@ dist-ssr
 .env.local
 
 sql/
+
+# Kopie zapasowe bazy produkcyjnej (scripts/deploy-prod.mjs)
+backups/
