@@ -41,6 +41,26 @@ function ShoppingListPreview({ config }: { config: SectionConfig }) {
   )
 }
 
+// Pusty blog jak w BlogSection (bez pobierania wątków).
+function BlogPreview({ config }: { config: SectionConfig }) {
+  return (
+    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
+      <SectionHeading {...config} />
+      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+        <div className="flex justify-center">
+          <Button type="button" tabIndex={-1}>
+            <Plus className="size-4" aria-hidden="true" />
+            Nowy wątek
+          </Button>
+        </div>
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          {config.content_body ?? 'Nie ma jeszcze żadnego wątku.'}
+        </p>
+      </div>
+    </section>
+  )
+}
+
 // Plan sali z bazy (tylko odczyt); bez stołów - sam nagłówek i wskazówka.
 function SeatingPreview({ eventId, config }: { eventId: string; config: SectionConfig }) {
   const { plan, failed } = useSeatingPlan(eventId)
@@ -100,6 +120,8 @@ export function SectionPreview({ page, section }: { page: EventPage; section: Ev
       return <SeatingPreview eventId={page.event.id} config={config} />
     case 'shopping':
       return <ShoppingListPreview config={config} />
+    case 'blog':
+      return <BlogPreview config={config} />
     case 'attendance':
       return (
         <AttendanceSection

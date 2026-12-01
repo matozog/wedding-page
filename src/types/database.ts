@@ -151,6 +151,168 @@ export type Database = {
           },
         ];
       };
+      event_blog_comments: {
+        Row: {
+          body: string;
+          created_at: string;
+          created_by: string | null;
+          event_id: string;
+          id: string;
+          thread_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          created_by?: string | null;
+          event_id: string;
+          id?: string;
+          thread_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          created_by?: string | null;
+          event_id?: string;
+          id?: string;
+          thread_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_blog_comments_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_comments_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_comments_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: false;
+            referencedRelation: "event_blog_threads";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_blog_reactions: {
+        Row: {
+          comment_id: string | null;
+          created_at: string;
+          event_id: string;
+          id: string;
+          kind: Database["public"]["Enums"]["blog_reaction"];
+          thread_id: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment_id?: string | null;
+          created_at?: string;
+          event_id: string;
+          id?: string;
+          kind: Database["public"]["Enums"]["blog_reaction"];
+          thread_id?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          comment_id?: string | null;
+          created_at?: string;
+          event_id?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["blog_reaction"];
+          thread_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_blog_reactions_comment_id_fkey";
+            columns: ["comment_id"];
+            isOneToOne: false;
+            referencedRelation: "event_blog_comments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_reactions_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_reactions_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: false;
+            referencedRelation: "event_blog_threads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_reactions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_blog_threads: {
+        Row: {
+          body: string | null;
+          created_at: string;
+          created_by: string | null;
+          deleted_at: string | null;
+          event_id: string;
+          id: string;
+          title: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          event_id: string;
+          id?: string;
+          title?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          event_id?: string;
+          id?: string;
+          title?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "event_blog_threads_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_blog_threads_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       event_contacts: {
         Row: {
           email: string | null;
@@ -1149,6 +1311,8 @@ export type Database = {
         Returns: undefined;
       };
       assign_shopping_item: { Args: { p_item_id: string }; Returns: undefined };
+      blog_open: { Args: { p_event_id: string }; Returns: boolean };
+      blog_reaction_summary: { Args: { p_comment_id: string; p_thread_id: string }; Returns: Json };
       can_share_event: { Args: { p_event_id: string; p_user_id: string }; Returns: boolean };
       check_event_code: {
         Args: { p_access_code: string };
@@ -1179,6 +1343,7 @@ export type Database = {
         Args: { p_access_code: string; p_name: string; p_starts_at?: string };
         Returns: string;
       };
+      delete_blog_thread: { Args: { p_thread_id: string }; Returns: string };
       delete_event: { Args: { p_event_id: string }; Returns: undefined };
       delete_event_page_photo: { Args: { p_photo_id: string }; Returns: string };
       delete_guest_group: {
@@ -1199,6 +1364,16 @@ export type Database = {
           event_id: string;
           inviter_id: string;
         }[];
+      };
+      get_blog_comments: { Args: { p_thread_id: string }; Returns: Json };
+      get_blog_threads: {
+        Args: {
+          p_before_created_at?: string;
+          p_before_id?: string;
+          p_event_id: string;
+          p_limit?: number;
+        };
+        Returns: Json;
       };
       get_event_page: { Args: { p_event_id: string }; Returns: Json };
       get_my_attendance: {
@@ -1393,6 +1568,14 @@ export type Database = {
       shopping_list_open: { Args: { p_event_id: string }; Returns: boolean };
       storage_path_event_id: { Args: { p_name: string }; Returns: string };
       storage_path_owner: { Args: { p_name: string }; Returns: string };
+      toggle_blog_reaction: {
+        Args: {
+          p_comment_id: string;
+          p_kind: Database["public"]["Enums"]["blog_reaction"];
+          p_thread_id: string;
+        };
+        Returns: Json;
+      };
       unassign_shopping_item: { Args: { p_item_id: string }; Returns: undefined };
       unlink_guest_profile: { Args: { p_guest_id: string }; Returns: undefined };
       update_event: {
@@ -1432,6 +1615,7 @@ export type Database = {
     };
     Enums: {
       attendance_likelihood: "UNKNOWN" | "CONFIRMED" | "LIKELY" | "UNLIKELY" | "DECLINED";
+      blog_reaction: "heart" | "up" | "down";
       event_role: "ADMIN" | "EDITOR" | "GUEST";
       event_section:
         | "gallery"
@@ -1440,6 +1624,7 @@ export type Database = {
         | "seating"
         | "shopping"
         | "attendance"
+        | "blog"
         | "location"
         | "contact"
         | "footer";
@@ -1565,6 +1750,7 @@ export const Constants = {
   public: {
     Enums: {
       attendance_likelihood: ["UNKNOWN", "CONFIRMED", "LIKELY", "UNLIKELY", "DECLINED"],
+      blog_reaction: ["heart", "up", "down"],
       event_role: ["ADMIN", "EDITOR", "GUEST"],
       event_section: [
         "gallery",
@@ -1573,6 +1759,7 @@ export const Constants = {
         "seating",
         "shopping",
         "attendance",
+        "blog",
         "location",
         "contact",
         "footer",

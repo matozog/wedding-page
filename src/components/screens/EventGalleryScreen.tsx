@@ -3,6 +3,7 @@ import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 import { AttendanceStatusDialog } from '@/components/attendance/AttendanceStatusDialog'
 import { AboutCoupleSection } from '@/components/sections/AboutCoupleSection'
 import { AttendanceSection } from '@/components/sections/AttendanceSection'
+import { BlogSection } from '@/components/sections/BlogSection'
 import { ContactSection } from '@/components/sections/ContactSection'
 import { LocationMapSection } from '@/components/sections/LocationMapSection'
 import { ShoppingListSection } from '@/components/sections/ShoppingListSection'
@@ -77,6 +78,8 @@ const visibleSections = (
     shopping: true,
     // tylko do czasu potwierdzenia i nie w zakończonym wydarzeniu
     attendance: canRequestAttendance,
+    // pusty blog też jest pokazywany - goście zakładają wątki
+    blog: true,
     schedule: page.schedule.length > 0,
     location: page.locations.length > 0,
     contact: page.contacts.length > 0,
@@ -198,6 +201,18 @@ export function EventGalleryScreen({
             eventId={page.event.id}
             header={page.sections.shopping}
             emptyText={page.sections.shopping.content_body}
+            userId={userId}
+            isOrganizer={isOrganizer}
+            readOnly={eventClosed}
+            refreshKey={listRefreshKey}
+          />
+        )
+      case 'blog':
+        return (
+          <BlogSection
+            eventId={page.event.id}
+            header={page.sections.blog}
+            emptyText={page.sections.blog.content_body}
             userId={userId}
             isOrganizer={isOrganizer}
             readOnly={eventClosed}

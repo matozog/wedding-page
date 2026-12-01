@@ -9,6 +9,7 @@ export const SECTION_IDS = {
   seating: 'plan-sali',
   shopping: 'lista-zakupow',
   attendance: 'obecnosc',
+  blog: 'blog',
   location: 'mapa',
   contact: 'kontakt',
 } as const
@@ -26,6 +27,7 @@ export const SECTION_NAV_ITEMS: readonly { key: EventSectionKey; id: SectionId; 
   { key: 'seating', id: SECTION_IDS.seating, label: 'Plan sali' },
   { key: 'shopping', id: SECTION_IDS.shopping, label: 'Lista zakupów' },
   { key: 'attendance', id: SECTION_IDS.attendance, label: 'Obecność' },
+  { key: 'blog', id: SECTION_IDS.blog, label: 'Blog' },
   { key: 'location', id: SECTION_IDS.location, label: 'Dojazd' },
   { key: 'contact', id: SECTION_IDS.contact, label: 'Kontakt' },
 ]

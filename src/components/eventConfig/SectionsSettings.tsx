@@ -145,6 +145,10 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
       notes.push('Podgląd pokazuje pustą listę - pozycje dodają goście.')
       if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - lista jest tylko do podglądu.')
     }
+    if (key === 'blog') {
+      notes.push('Podgląd pokazuje pusty blog - wątki zakładają goście.')
+      if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - blog jest tylko do podglądu.')
+    }
     if (key === 'attendance') {
       notes.push('Po wysłaniu zgłoszenia gość widzi zamiast przycisku stan "Czeka na potwierdzenie" i tekst poniżej.')
       if (next.event.closed_at) notes.push('Wydarzenie jest zakończone - goście nie widzą tej sekcji.')
@@ -263,6 +267,19 @@ export function SectionsSettings({ page, onChange }: SectionsSettingsProps) {
             bodyLabel="Tekst po wysłaniu zgłoszenia"
             bodyHint="Pokazywany gościowi, dopóki organizator nie przypisze go do osoby z listy gości (Zarządzanie, Potwierdzenia). Po potwierdzeniu sekcja znika, a w nagłówku pojawia się plakietka."
             {...textHandlers('attendance')}
+          />
+        )
+      case 'blog':
+        return (
+          <TextSectionEditor
+            eventId={eventId}
+            section="blog"
+            config={config}
+            withHeader
+            navLabelPlaceholder="Blog"
+            bodyLabel="Tekst, gdy nie ma wątków"
+            bodyHint="Wątki zakładają uczestnicy wydarzenia; inni je komentują i reagują (serduszko, łapki). Autor usuwa swój wątek - jeśli inni go skomentowali, zostają ich komentarze. Organizatorzy mogą usunąć każdy wątek i komentarz."
+            {...textHandlers('blog')}
           />
         )
       case 'footer':

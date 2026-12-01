@@ -67,8 +67,8 @@ select public.set_member_role(:'ev', :E, 'EDITOR');
 select ok((select not is_visible from public.event_sections where event_id = :'ev' and section = 'attendance'),
           'attendance section hidden by default');
 select ok((select (select position from public.event_sections where event_id = :'ev' and section = 'attendance') + 1
-                = (select position from public.event_sections where event_id = :'ev' and section = 'location')),
-          'attendance section right before location');
+                = (select position from public.event_sections where event_id = :'ev' and section = 'blog')),
+          'attendance section right before blog (blog right before location, 20_blog)');
 select ok((select section = 'footer' from public.event_sections where event_id = :'ev' order by position desc limit 1),
           'footer still last');
 
