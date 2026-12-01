@@ -230,6 +230,9 @@ export function useSeatingEditor(eventId: string) {
           const id = result.table_ids[index]
           if (id) idMap.set(table.id, id)
         })
+        // Wersja z wyniku zapisu - gdy odświeżenie poniżej się nie uda,
+        // kolejny zapis nie zgłosi fałszywego konfliktu z własnym zapisem.
+        if (typeof result.layout_version === 'number') setLayoutVersion(result.layout_version)
         await load('Układ został zapisany, ale nie udało się odświeżyć planu sali.')
       }
 

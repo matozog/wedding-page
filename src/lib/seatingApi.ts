@@ -84,6 +84,8 @@ export type SaveLayoutResult = {
   unseated: UnseatedGuest[]
   // id stołów w kolejności przekazanej listy
   table_ids: string[]
+  // nowa wersja układu po zapisie (brak przy dryRun)
+  layout_version?: number
 }
 
 // Cały układ w jednej transakcji. dryRun - nic nie zmienia, zwraca osoby,
