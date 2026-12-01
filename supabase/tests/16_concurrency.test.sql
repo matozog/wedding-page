@@ -113,6 +113,34 @@ select lives_ok(
     "address": null, "needs_accommodation": false, "needs_transport": false, "notes": null}]')$$, :'ev', :'g1', :'g1'),
   'import without an expected version is not checked');
 
+-- An inviter loses the flag in an earlier row and its invitee is changed in a
+-- later row: releasing the invitee (guests_release_invitees) gives it a new
+-- version inside the import, which must not count as somebody else's change.
+insert into public.guests (event_id, first_name, is_inviter) values (:'ev', 'Ewa', true) returning id as g4 \gset
+insert into public.guests (event_id, first_name, invited_by_guest_id) values (:'ev', 'Adam', :'g4') returning id as g5 \gset
+reset role;
+set session_replication_role = replica;
+update public.guests set details_updated_at = '2021-01-01T00:00:00Z' where id in (:'g4', :'g5');
+set session_replication_role = origin;
+select pg_temp.act_as(:A);
+
+select lives_ok(
+  format($$select public.import_guests(%L, '[]', '[
+    {"id": "%s", "key": "%s", "group_id": null, "group_key": null,
+     "inviter_id": null, "inviter_key": null, "invited_jointly": false, "first_name": "Ewa", "last_name": null,
+     "attendance": "UNKNOWN", "age_group": "ADULT", "is_plus_one": false, "is_inviter": false, "phone": null, "email": null,
+     "address": null, "needs_accommodation": false, "needs_transport": false, "notes": null,
+     "expected_details_updated_at": "2021-01-01T00:00:00Z"},
+    {"id": "%s", "key": "%s", "group_id": null, "group_key": null,
+     "inviter_id": null, "inviter_key": null, "invited_jointly": true, "first_name": "Adam", "last_name": null,
+     "attendance": "UNKNOWN", "age_group": "ADULT", "is_plus_one": false, "is_inviter": false, "phone": null, "email": null,
+     "address": null, "needs_accommodation": false, "needs_transport": false, "notes": null,
+     "expected_details_updated_at": "2021-01-01T00:00:00Z"}]')$$, :'ev', :'g4', :'g4', :'g5', :'g5'),
+  'demoting an inviter and changing its invitee later in the file is not a conflict');
+select ok((select not is_inviter from public.guests where id = :'g4'), 'import removed the inviter flag');
+select ok((select invited_jointly and invited_by_guest_id is null from public.guests where id = :'g5'),
+  'import gave the released invitee its value from the file');
+
 -- layout_version ----------------------------------------------------------------------
 select is((public.get_seating_plan(:'ev') ->> 'layout_version')::int, 1, 'first save sets version 1');
 select is((:'layout'::jsonb ->> 'layout_version')::int, 1, 'save returns the new version');

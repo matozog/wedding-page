@@ -130,6 +130,37 @@ begin
   -- one import per event at a time
   perform pg_advisory_xact_lock(hashtextextended('guests:' || p_event_id::text, 0));
 
+  -- versions -----------------------------------------------------------------
+  -- Every guest with expected_details_updated_at is checked before any write:
+  -- writes of this import change other guests' versions too (an inviter that
+  -- loses the flag releases its invitees - guests_release_invitees), so a
+  -- check inside the loop below would report this import's own change as a
+  -- conflict. The rows are locked first, so nobody changes them between the
+  -- check and the update.
+  perform 1
+  from public.guests g
+  where g.event_id = p_event_id
+    and g.id in (
+      select (x.item ->> 'id')::uuid
+      from jsonb_array_elements(p_guests) as x (item)
+      where x.item ->> 'id' is not null
+        and x.item ->> 'expected_details_updated_at' is not null
+    )
+  for update;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(p_guests) as x (item)
+    join public.guests g
+      on g.id = (x.item ->> 'id')::uuid
+     and g.event_id = p_event_id
+    where x.item ->> 'id' is not null
+      and x.item ->> 'expected_details_updated_at' is not null
+      and g.details_updated_at <> (x.item ->> 'expected_details_updated_at')::timestamptz
+  ) then
+    raise exception 'Lista gości zmieniła się w trakcie importu. Wczytaj plik ponownie.' using errcode = 'PT409';
+  end if;
+
   -- groups -------------------------------------------------------------------
   for v_item in select * from jsonb_array_elements(p_groups)
   loop
@@ -201,19 +232,12 @@ begin
           needs_accommodation = coalesce((v_item ->> 'needs_accommodation')::boolean, false),
           needs_transport     = coalesce((v_item ->> 'needs_transport')::boolean, false),
           notes               = v_item ->> 'notes'
+      -- version already checked above ("versions")
       where g.id = (v_item ->> 'id')::uuid
         and g.event_id = p_event_id
-        and (v_item ->> 'expected_details_updated_at' is null
-             or g.details_updated_at = (v_item ->> 'expected_details_updated_at')::timestamptz)
       returning g.id into v_id;
 
       if v_id is null then
-        if v_item ->> 'expected_details_updated_at' is not null and exists (
-          select 1 from public.guests g
-          where g.id = (v_item ->> 'id')::uuid and g.event_id = p_event_id
-        ) then
-          raise exception 'Lista gości zmieniła się w trakcie importu. Wczytaj plik ponownie.' using errcode = 'PT409';
-        end if;
         raise exception 'Nie znaleziono gościa z importu.' using errcode = 'PT404';
       end if;
 
