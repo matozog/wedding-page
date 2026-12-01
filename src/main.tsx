@@ -6,7 +6,7 @@ import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {/* Na em BASE_URL to "/", na branchu wp - podścieżka z vite.config. */}
+    {/* BASE_URL to "/" - aplikacja działa od korzenia domeny. */}
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <App />
     </BrowserRouter>
