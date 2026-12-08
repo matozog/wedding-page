@@ -138,6 +138,20 @@ export const setAdminEventMemberRole = async (eventId: string, userId: string, r
   }
 }
 
+// Usuwa członkostwo (konto zostaje). Triggery w bazie zwalniają jego
+// przypisania na liście zakupów, odpinają go od gościa i usuwają zgłoszenie
+// obecności. Ostatniego administratora nie da się usunąć (PT409).
+export const removeAdminEventMember = async (eventId: string, userId: string) => {
+  const { error } = await supabase.rpc('remove_member', {
+    p_event_id: eventId,
+    p_user_id: userId,
+  })
+
+  if (error) {
+    throw error
+  }
+}
+
 // Wydarzenie wybrane przez super admina wciąż istnieje (np. po usunięciu
 // w innej karcie). RLS pokazuje super adminowi wszystkie wydarzenia.
 export const adminEventExists = async (eventId: string): Promise<boolean> => {

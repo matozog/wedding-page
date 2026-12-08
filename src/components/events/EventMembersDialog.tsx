@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,14 +9,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { NativeSelect } from '@/components/ui/native-select'
 import { getErrorCode, getErrorMessage } from '@/lib/eventApi'
-import { fetchAdminEventMembers, setAdminEventMemberRole } from '@/lib/eventsAdminApi'
+import { fetchAdminEventMembers, removeAdminEventMember, setAdminEventMemberRole } from '@/lib/eventsAdminApi'
 import { EVENT_ROLE_LABELS, type AdminEvent, type AdminEventMember } from '@/types/adminEvent'
 import type { EventRole } from '@/types/role'
 
 const ROLE_ORDER: readonly EventRole[] = ['ADMIN', 'EDITOR', 'GUEST']
+
+const describeAccount = (member: AdminEventMember) =>
+  member.is_anonymous ? 'Konto anonimowe' : member.email || 'Konto Google'
 
 type EventMembersDialogProps = {
   event: AdminEvent
@@ -31,6 +35,7 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [savingUserId, setSavingUserId] = useState<string | null>(null)
+  const [memberToRemove, setMemberToRemove] = useState<AdminEventMember | null>(null)
 
   const load = useCallback(async () => {
     setLoadError(null)
@@ -66,6 +71,14 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
     } finally {
       setSavingUserId(null)
     }
+  }
+
+  // Np. ktoś zalogował się przez Google, a potem dołączył ponownie pod nickiem.
+  // Konto zostaje - usuwamy tylko członkostwo; resztę sprzątają triggery w bazie.
+  const removeMember = async (member: AdminEventMember) => {
+    setSaveError(null)
+    await removeAdminEventMember(event.id, member.user_id)
+    await load()
   }
 
   return (
@@ -109,7 +122,7 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
                         {name}
                       </label>
                       <p className="truncate text-xs text-muted-foreground">
-                        {member.is_anonymous ? 'Konto anonimowe' : member.email || 'Konto Google'}
+                        {describeAccount(member)}
                       </p>
                       {member.invited_by && (
                         <p className="truncate text-xs text-muted-foreground">
@@ -132,8 +145,21 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
                           ))}
                         </NativeSelect>
                       </div>
-                      {savingUserId === member.user_id && (
-                        <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Zapisywanie" />
+                      {savingUserId === member.user_id ? (
+                        <Loader2 className="size-8 shrink-0 animate-spin p-2 text-muted-foreground" aria-label="Zapisywanie" />
+                      ) : (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="size-8 shrink-0 text-destructive hover:text-destructive"
+                          disabled={savingUserId !== null}
+                          onClick={() => setMemberToRemove(member)}
+                          aria-label={`Usuń z wydarzenia: ${name}`}
+                          title="Usuń z wydarzenia"
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
                       )}
                     </div>
                   </li>
@@ -154,6 +180,27 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
             Zamknij
           </Button>
         </DialogFooter>
+
+        <ConfirmDialog
+          open={memberToRemove !== null}
+          title="Usunąć z wydarzenia?"
+          description={
+            memberToRemove
+              ? `${memberToRemove.display_name || 'Bez nazwy'} (${describeAccount(memberToRemove)}) straci dostęp do wydarzenia. Zajęte pozycje z listy zakupów zostaną zwolnione, a konto odpięte od gościa i zgłoszenia obecności. Zdjęcia i wpisy zostają. Konto nie jest usuwane - ta osoba może dołączyć ponownie kodem dostępu.`
+              : ''
+          }
+          confirmLabel="Usuń"
+          destructive
+          errorMessage={
+            memberToRemove?.role === 'ADMIN'
+              ? 'Nie udało się usunąć. Jeśli to jedyny administrator, najpierw nadaj tę rolę komuś innemu.'
+              : 'Nie udało się usunąć członka.'
+          }
+          onOpenChange={(open) => !open && setMemberToRemove(null)}
+          onConfirm={async () => {
+            if (memberToRemove) await removeMember(memberToRemove)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
