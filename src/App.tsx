@@ -6,6 +6,7 @@ import { ChangeNicknameDialog } from '@/components/account/ChangeNicknameDialog'
 import { LeaveEventDialog } from '@/components/account/LeaveEventDialog'
 import { SwitchAccountDialog } from '@/components/account/SwitchAccountDialog'
 import type { SectionNavLink } from '@/components/layout/SectionNav'
+import { CalendarManagementScreen } from '@/components/screens/CalendarManagementScreen'
 import { CodeEntryScreen } from '@/components/screens/CodeEntryScreen'
 import { EventConfigScreen } from '@/components/screens/EventConfigScreen'
 import { EventGalleryScreen } from '@/components/screens/EventGalleryScreen'
@@ -406,6 +407,20 @@ function App() {
               <ExpensesManagementScreen
                 eventId={session.id}
                 eventName={session.name}
+                nickname={nickname}
+                canView={canManage}
+                error={sessionError}
+                onLogout={requestLeave}
+              />
+            }
+          />
+          <Route
+            path={ROUTES.managementCalendar}
+            element={
+              <CalendarManagementScreen
+                eventId={session.id}
+                eventName={session.name}
+                eventStartsAt={session.startsAt}
                 nickname={nickname}
                 canView={canManage}
                 error={sessionError}

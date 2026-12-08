@@ -1,12 +1,14 @@
-import { ChevronRight, LayoutGrid, Settings2, ShoppingBasket, UserCheck, Users, Wallet } from 'lucide-react'
+import { CalendarDays, ChevronRight, LayoutGrid, Settings2, ShoppingBasket, UserCheck, Users, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ManagementLayout } from '@/components/layout/ManagementLayout'
 import { useAttendanceRequests } from '@/hooks/useAttendanceRequests'
+import { useCalendarSummary } from '@/hooks/useCalendarSummary'
 import { useExpenseSummary } from '@/hooks/useExpenseSummary'
 import { useGuestSummary } from '@/hooks/useGuestSummary'
 import { useShoppingSummary } from '@/hooks/useShoppingSummary'
-import { formatPlnShort } from '@/lib/money'
+import { describeDistance } from '@/lib/calendarDates'
+import { formatPlnShort, todayIso } from '@/lib/money'
 import { countPl } from '@/lib/plural'
 import { ROUTES } from '@/lib/routes'
 
@@ -72,6 +74,7 @@ export function ManagementScreen({
   const expenses = useExpenseSummary(eventId, canManage)
   const shopping = useShoppingSummary(eventId, canView)
   const attendance = useAttendanceRequests(eventId, canView)
+  const calendar = useCalendarSummary(eventId, canManage)
 
   const guestSummary = stats
     ? `${countPl(stats.all.total, 'osoba', 'osoby', 'osób')} na liście · ${stats.expected.total} spodziewanych`
@@ -128,6 +131,22 @@ export function ManagementScreen({
       ? SUMMARY_ERROR
       : 'Wczytywanie…'
 
+  const calendarSummary = calendar.summary
+    ? calendar.summary.next
+      ? [
+          `Najbliższe: ${calendar.summary.next.title} · ${describeDistance(calendar.summary.next.entry_date, todayIso())}`,
+          calendar.summary.upcomingToPay > 0 && `${formatPlnShort(calendar.summary.upcomingToPay)} w 30 dni`,
+          calendar.summary.overdueCount > 0 && `${calendar.summary.overdueCount} zaległe`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : calendar.summary.overdueCount > 0
+        ? `${calendar.summary.overdueCount} zaległe`
+        : 'Nic zaplanowanego'
+    : calendar.failed
+      ? SUMMARY_ERROR
+      : 'Wczytywanie…'
+
   return (
     <ManagementLayout
       eventName={eventName}
@@ -177,6 +196,15 @@ export function ManagementScreen({
             title="Wydatki"
             description="Koszty, zadatki i terminy płatności, budżet wg kategorii."
             summary={expenseSummary}
+          />
+        )}
+        {canManage && (
+          <ManagementTile
+            to={ROUTES.managementCalendar}
+            icon={<CalendarDays className="size-5" aria-hidden="true" />}
+            title="Kalendarz"
+            description="Przygotowania przed wydarzeniem: zakupy, spotkania, sesje i potrzebne środki."
+            summary={calendarSummary}
           />
         )}
         {canManage && (

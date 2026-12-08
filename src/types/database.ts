@@ -118,6 +118,77 @@ export type Database = {
           },
         ];
       };
+      calendar_entries: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          done: boolean;
+          end_time: string | null;
+          entry_date: string;
+          event_id: string;
+          expense_id: string | null;
+          id: string;
+          location: string | null;
+          start_time: string | null;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          done?: boolean;
+          end_time?: string | null;
+          entry_date: string;
+          event_id: string;
+          expense_id?: string | null;
+          id?: string;
+          location?: string | null;
+          start_time?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          done?: boolean;
+          end_time?: string | null;
+          entry_date?: string;
+          event_id?: string;
+          expense_id?: string | null;
+          id?: string;
+          location?: string | null;
+          start_time?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "calendar_entries_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "calendar_entries_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "calendar_entries_expense_fkey";
+            columns: ["event_id", "expense_id"];
+            isOneToOne: false;
+            referencedRelation: "expenses";
+            referencedColumns: ["event_id", "id"];
+          },
+        ];
+      };
       event_about_facts: {
         Row: {
           event_id: string;
