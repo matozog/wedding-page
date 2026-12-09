@@ -118,6 +118,9 @@ export function SeatingCanvas({
   const colors = useThemeColors()
   // Ekran dotykowy - większe uchwyty obrotu i zmiany rozmiaru.
   const coarsePointer = useMediaQuery('(pointer: coarse)')
+  // Na dotyku przesuwa się tylko zaznaczony stół / element - gest zaczęty na
+  // innym stole przesuwa plan, a nie ten stół.
+  const canDragItem = (id: string) => editable && (!coarsePointer || selectedId === id)
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const transformerRef = useRef<Konva.Transformer>(null)
@@ -489,10 +492,16 @@ export function SeatingCanvas({
           x={stageX}
           y={stageY}
           draggable={editable || view.zoom > 1}
+          // Próg przeciągania (dziedziczą go stoły i elementy) - drgnięcie
+          // palca przy stuknięciu krzesła nie zaczyna przeciągania, które
+          // połknęłoby stuknięcie.
+          dragDistance={coarsePointer ? 8 : 3}
           onWheel={handleWheel}
           onDragEnd={handleStageDragEnd}
           onMouseDown={handleStagePointerDown}
-          onTouchStart={handleStagePointerDown}
+          // Na dotyku odznacza dopiero stuknięcie - przesunięcie planu zostawia
+          // zaznaczony stół (tylko on daje się przeciągać).
+          onTap={handleStagePointerDown}
         >
           <Layer>
             <Rect
@@ -516,7 +525,7 @@ export function SeatingCanvas({
                 x={landmark.x}
                 y={landmark.y}
                 rotation={landmark.rotation}
-                draggable={editable}
+                draggable={canDragItem(landmark.id)}
                 listening={editable}
                 onDragStart={() => dragOriginRef.current.set(landmark.id, { x: landmark.x, y: landmark.y })}
                 onMouseDown={() => onSelect?.(landmark.id)}
@@ -579,7 +588,7 @@ export function SeatingCanvas({
                   x={table.x}
                   y={table.y}
                   rotation={table.rotation}
-                  draggable={editable}
+                  draggable={canDragItem(table.id)}
                   onDragStart={(event) => {
                     setHover(null)
                     if (event.target.id() === table.id) dragOriginRef.current.set(table.id, { x: table.x, y: table.y })

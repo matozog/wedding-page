@@ -145,6 +145,14 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
   // Grupa (rodzina) czekająca na stuknięcie krzesła - siada od niego obok siebie.
   const [placingGroupId, setPlacingGroupId] = useState<string | null>(null)
   const [pendingGroupSeat, setPendingGroupSeat] = useState<PendingGroupSeat | null>(null)
+  // Gość bez miejsca wskazany na zajęte krzesło - osoba z krzesła trafiłaby
+  // do nieusadzonych, więc najpierw pytamy (łatwo trafić palcem nie tam).
+  const [pendingSwap, setPendingSwap] = useState<{
+    guest: SeatedGuest
+    occupant: SeatedGuest
+    tableId: string
+    seatNumber: number
+  } | null>(null)
   const [openSheet, setOpenSheet] = useState<OpenSheet | null>(null)
 
   const [saving, setSaving] = useState(false)
@@ -474,6 +482,12 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
     if (placingGuestId) {
       const guestId = placingGuestId
       setPlacingGuestId(null)
+      const guest = guests.find((item) => item.id === guestId)
+      const occupant = guestBySeat.get(seatKey(tableId, seatNumber))
+      if (guest && occupant && occupant.id !== guest.id) {
+        setPendingSwap({ guest, occupant, tableId, seatNumber })
+        return
+      }
       void runAssign(guestId, tableId, seatNumber)
       return
     }
@@ -1252,6 +1266,21 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
             </p>
           )}
         </ConfirmDialog>
+
+        <ConfirmDialog
+          open={pendingSwap !== null}
+          title="To miejsce jest zajęte"
+          description={
+            pendingSwap
+              ? `${tableNames.get(pendingSwap.tableId) ?? 'Stół'} · miejsce ${pendingSwap.seatNumber}: siedzi tu ${guestDisplayName(pendingSwap.occupant)}. Posadzić tu ${guestDisplayName(pendingSwap.guest)}? ${guestDisplayName(pendingSwap.occupant)} trafi do nieusadzonych.`
+              : ''
+          }
+          confirmLabel="Posadź tutaj"
+          onOpenChange={(open) => !open && setPendingSwap(null)}
+          onConfirm={async () => {
+            if (pendingSwap) await runAssign(pendingSwap.guest.id, pendingSwap.tableId, pendingSwap.seatNumber)
+          }}
+        />
 
         <ConfirmDialog
           open={confirmCloseGuest}

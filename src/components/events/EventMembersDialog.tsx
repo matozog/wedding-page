@@ -22,6 +22,17 @@ const ROLE_ORDER: readonly EventRole[] = ['ADMIN', 'EDITOR', 'GUEST']
 const describeAccount = (member: AdminEventMember) =>
   member.is_anonymous ? 'Konto anonimowe' : member.email || 'Konto Google'
 
+// Z godziną - zdublowane konta (Google, potem nick) powstają często tego samego dnia.
+const joinedAtFormat = new Intl.DateTimeFormat('pl-PL', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+const formatJoinedAt = (member: AdminEventMember) => joinedAtFormat.format(new Date(member.joined_at))
+
 type EventMembersDialogProps = {
   event: AdminEvent
   onClose: () => void
@@ -124,6 +135,9 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
                       <p className="truncate text-xs text-muted-foreground">
                         {describeAccount(member)}
                       </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        Dołączenie: <time dateTime={member.joined_at}>{formatJoinedAt(member)}</time>
+                      </p>
                       {member.invited_by && (
                         <p className="truncate text-xs text-muted-foreground">
                           Zaproszenie od: {member.inviter_name || 'Bez nazwy'}
@@ -186,7 +200,7 @@ export function EventMembersDialog({ event, onClose }: EventMembersDialogProps) 
           title="Usunąć z wydarzenia?"
           description={
             memberToRemove
-              ? `${memberToRemove.display_name || 'Bez nazwy'} (${describeAccount(memberToRemove)}) straci dostęp do wydarzenia. Zajęte pozycje z listy zakupów zostaną zwolnione, a konto odpięte od gościa i zgłoszenia obecności. Zdjęcia i wpisy zostają. Konto nie jest usuwane - ta osoba może dołączyć ponownie kodem dostępu.`
+              ? `${memberToRemove.display_name || 'Bez nazwy'} (${describeAccount(memberToRemove)}, dołączenie: ${formatJoinedAt(memberToRemove)}) straci dostęp do wydarzenia. Zajęte pozycje z listy zakupów zostaną zwolnione, a konto odpięte od gościa i zgłoszenia obecności. Zdjęcia i wpisy zostają. Konto nie jest usuwane - ta osoba może dołączyć ponownie kodem dostępu.`
               : ''
           }
           confirmLabel="Usuń"
