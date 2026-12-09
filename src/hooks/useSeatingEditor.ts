@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGuestList, insertGuestGroup, updateGuest } from '../lib/guestsApi'
 import {
   assignSeat,
+  assignSeats,
   fetchSeatedGuests,
   fetchSeatingPlan,
   saveSeatingLayout,
   setSeatingPublished,
   type SaveLayoutResult,
+  type SeatPlacement,
 } from '../lib/seatingApi'
 import type { GuestGroup, GuestGroupInput, GuestInput } from '../types/guest'
 import type {
@@ -281,6 +283,28 @@ export function useSeatingEditor(eventId: string) {
     [reloadGuests]
   )
 
+  // Kilka osób naraz (assign_seats) - tylko wolne miejsca, bez zamian.
+  const assignMany = useCallback(
+    async (placements: readonly SeatPlacement[]) => {
+      if (placements.length === 0) return
+      const byGuest = new Map(placements.map((item) => [item.guestId, item]))
+      setGuests((current) =>
+        current.map((item) => {
+          const placement = byGuest.get(item.id)
+          return placement ? { ...item, table_id: placement.tableId, seat_number: placement.seatNumber } : item
+        })
+      )
+
+      try {
+        await assignSeats(eventId, placements)
+      } catch (err) {
+        await reloadGuests()
+        throw err
+      }
+    },
+    [eventId, reloadGuests]
+  )
+
   // expectedVersion - details_updated_at z chwili otwarcia edycji gościa.
   const saveGuest = useCallback(async (id: string, input: GuestInput, expectedVersion: string | null) => {
     if (!expectedVersion) throw new Error('Brak wersji gościa.')
@@ -319,6 +343,7 @@ export function useSeatingEditor(eventId: string) {
     saveLayout,
     publish,
     assign,
+    assignMany,
     saveGuest,
     createGroup,
   }

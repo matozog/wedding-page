@@ -1,5 +1,5 @@
 import type Konva from 'konva'
-import { Maximize2, Minus, Plus } from 'lucide-react'
+import { Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import {
   Fragment,
   useCallback,
@@ -10,9 +10,12 @@ import {
   useState,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
 import { Button } from '@/components/ui/button'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useThemeColors } from '@/hooks/useThemeColors'
 import { SEAT_RADIUS, tableGeometry, toRoomPoint } from '@/lib/seatingGeometry'
 import { cn } from '@/lib/utils'
@@ -65,6 +68,13 @@ type SeatingCanvasProps = {
   // Gość upuszczony na stół, przy którym nie można jeszcze usadzać
   // (inactiveTables - nowy albo ze zmienioną geometrią, czeka na zapis).
   onInactiveTableDrop?: (tableId: string) => void
+  // Przyciski planu (pełny ekran, zoom) - w prawym dolnym albo górnym rogu.
+  // 'top' na telefonie: dół ekranu łatwo trącić przy przesuwaniu planu.
+  // Na pełnym ekranie 'top' zostawia ok. 4.25rem u góry na pasek z overlay.
+  controlsAt?: 'top' | 'bottom'
+  // Własne elementy nad planem (np. pasek akcji na pełnym ekranie). Prawa
+  // krawędź (ok. 3.5rem) jest zajęta przez przyciski zoomu.
+  overlay?: (state: { fullscreen: boolean }) => ReactNode
 }
 
 const MIN_ZOOM = 1
@@ -89,7 +99,7 @@ export function SeatingCanvas({
   selectedSeat = null,
   inactiveTables,
   editable = false,
-  fit = 'width',
+  fit: fitProp = 'width',
   wheelZoom = false,
   showGrid = false,
   focus = null,
@@ -102,8 +112,12 @@ export function SeatingCanvas({
   onTableClick,
   onGuestDrop,
   onInactiveTableDrop,
+  controlsAt = 'bottom',
+  overlay,
 }: SeatingCanvasProps) {
   const colors = useThemeColors()
+  // Ekran dotykowy - większe uchwyty obrotu i zmiany rozmiaru.
+  const coarsePointer = useMediaQuery('(pointer: coarse)')
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const transformerRef = useRef<Konva.Transformer>(null)
@@ -111,7 +125,15 @@ export function SeatingCanvas({
   const [view, setView] = useState<View>({ zoom: 1, x: 0, y: 0 })
   const [hover, setHover] = useState<{ text: string; left: number; top: number } | null>(null)
   const pinchRef = useRef<{ distance: number } | null>(null)
+  // Pełny ekran - plan w nakładce na całe okno (portal do body, więc nie
+  // ograniczają go rodzice z overflow / transform). Nakładka CSS zamiast
+  // Fullscreen API, bo iPhone nie obsługuje go dla zwykłych elementów.
+  const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenButtonRef = useRef<HTMLButtonElement>(null)
+  const fit = fullscreen ? 'contain' : fitProp
 
+  // Kontener zmienia się przy przejściu do / z nakładki (portal) - obserwujemy
+  // nowy element.
   useLayoutEffect(() => {
     const element = containerRef.current
     if (!element) return
@@ -120,7 +142,36 @@ export function SeatingCanvas({
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [fullscreen])
+
+  const toggleFullscreen = () => {
+    setFullscreen((current) => !current)
+    setView({ zoom: 1, x: 0, y: 0 })
+    setHover(null)
+  }
+
+  // Nakładka: Escape zamyka, strona pod spodem się nie przewija. Fokus wraca
+  // na przycisk (portal tworzy go na nowo).
+  const fullscreenMountedRef = useRef(false)
+  useEffect(() => {
+    if (fullscreenMountedRef.current) fullscreenButtonRef.current?.focus()
+    fullscreenMountedRef.current = true
+    if (!fullscreen) return
+    const handler = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      // Otwarte okno dialogowe (np. szczegóły krzesła) zamyka się pierwsze.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      setFullscreen(false)
+      setView({ zoom: 1, x: 0, y: 0 })
+    }
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    document.addEventListener('keydown', handler)
+    return () => {
+      document.body.style.overflow = overflow
+      document.removeEventListener('keydown', handler)
+    }
+  }, [fullscreen])
 
   const baseScale =
     size.width === 0
@@ -191,7 +242,8 @@ export function SeatingCanvas({
     const node = editable && selectedId ? stage.findOne(`#${CSS.escape(selectedId)}`) : null
     transformer.nodes(node ? [node] : [])
     transformer.getLayer()?.batchDraw()
-  }, [editable, selectedId, tables, landmarks])
+    // fullscreen - nowy Stage po przejściu przez portal
+  }, [editable, selectedId, tables, landmarks, fullscreen])
 
   const selectedIsLandmark = landmarks.some((landmark) => landmark.id === selectedId)
 
@@ -203,20 +255,93 @@ export function SeatingCanvas({
     zoomAt(event.evt.deltaY > 0 ? 1 / 1.15 : 1.15, pointer)
   }
 
-  const handleTouchMove = (event: Konva.KonvaEventObject<TouchEvent>) => {
-    const touches = event.evt.touches
-    if (touches.length !== 2) return
-    event.evt.preventDefault()
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const [a, b] = [touches[0], touches[1]]
-    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-    const center = { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top }
-    if (pinchRef.current) {
-      zoomAt(distance / pinchRef.current.distance, center)
+  // Zoom dwoma palcami - natywne zdarzenia w fazie capture, zanim dostanie
+  // je Konva. W trakcie przeciągania Konva nie emituje touchmove na stage'u,
+  // a drugi palec zacząłby przeciągać inny stół. Dlatego: drugi palec
+  // przerywa przeciąganie (stół wraca na miejsce sprzed gestu), a Konva nie
+  // widzi dotyku wieloma palcami.
+  // Pozycja przeciąganego stołu / elementu sprzed przeciągania (po id).
+  const dragOriginRef = useRef(new Map<string, { x: number; y: number }>())
+  const zoomAtRef = useRef(zoomAt)
+  useEffect(() => {
+    zoomAtRef.current = zoomAt
+  }, [zoomAt])
+
+  useEffect(() => {
+    const element = containerRef.current
+    if (!element) return
+    const isOnPlan = (event: TouchEvent) =>
+      event.target instanceof Node && Boolean(stageRef.current?.content.contains(event.target))
+
+    const isOnPlanTarget = (target: EventTarget | null) =>
+      target instanceof Node && Boolean(stageRef.current?.content.contains(target))
+
+    const abortDrags = () => {
+      const stage = stageRef.current
+      if (!stage) return
+      for (const node of [stage, ...stage.find('Group')]) {
+        if (!node.isDragging()) continue
+        const origin = node === stage ? undefined : dragOriginRef.current.get(node.id())
+        if (origin) node.position(origin)
+        node.stopDrag()
+      }
     }
-    pinchRef.current = { distance }
-  }
+
+    // Palce na planie (pointer events przychodzą przed touchstart - drugi
+    // palec nie może zacząć przeciągania elementu pod sobą).
+    const touchPointers = new Set<number>()
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch' || !isOnPlanTarget(event.target)) return
+      touchPointers.add(event.pointerId)
+      if (touchPointers.size < 2) return
+      event.stopPropagation()
+      abortDrags()
+    }
+    const handlePointerUp = (event: PointerEvent) => {
+      touchPointers.delete(event.pointerId)
+    }
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length < 2 || !isOnPlan(event)) return
+      event.stopPropagation()
+      abortDrags()
+      pinchRef.current = null
+    }
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (event.touches.length !== 2 || !isOnPlan(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const rect = element.getBoundingClientRect()
+      const [a, b] = [event.touches[0], event.touches[1]]
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+      const center = { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top }
+      if (pinchRef.current) zoomAtRef.current(distance / pinchRef.current.distance, center)
+      pinchRef.current = { distance }
+    }
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinchRef.current = null
+    }
+
+    element.addEventListener('pointerdown', handlePointerDown, { capture: true })
+    window.addEventListener('pointerup', handlePointerUp, { capture: true })
+    window.addEventListener('pointercancel', handlePointerUp, { capture: true })
+    element.addEventListener('touchstart', handleTouchStart, { capture: true })
+    element.addEventListener('touchmove', handleTouchMove, { capture: true, passive: false })
+    element.addEventListener('touchend', handleTouchEnd, { capture: true })
+    element.addEventListener('touchcancel', handleTouchEnd, { capture: true })
+    return () => {
+      element.removeEventListener('pointerdown', handlePointerDown, { capture: true })
+      window.removeEventListener('pointerup', handlePointerUp, { capture: true })
+      window.removeEventListener('pointercancel', handlePointerUp, { capture: true })
+      element.removeEventListener('touchstart', handleTouchStart, { capture: true })
+      element.removeEventListener('touchmove', handleTouchMove, { capture: true })
+      element.removeEventListener('touchend', handleTouchEnd, { capture: true })
+      element.removeEventListener('touchcancel', handleTouchEnd, { capture: true })
+    }
+    // nowy kontener po przejściu przez portal (pełny ekran)
+  }, [fullscreen])
 
   const handleStageDragEnd = (event: Konva.KonvaEventObject<DragEvent>) => {
     const stage = stageRef.current
@@ -325,11 +450,22 @@ export function SeatingCanvas({
   const fontSize = (px: number) => px / scale
   const ready = baseScale > 0
 
-  return (
+  const content = (
     <div
       ref={containerRef}
-      className={cn('relative overflow-hidden rounded-xl border border-border/60 bg-secondary/30', className)}
-      style={fit === 'width' ? { height: ready ? stageHeight : undefined, aspectRatio: ready ? undefined : `${room.width} / ${room.height}` } : undefined}
+      className={cn(
+        'relative overflow-hidden rounded-xl border border-border/60 bg-secondary/30',
+        fullscreen ? 'fixed inset-0 z-50 rounded-none border-0 bg-background' : className
+      )}
+      style={{
+        ...(fit === 'width'
+          ? { height: ready ? stageHeight : undefined, aspectRatio: ready ? undefined : `${room.width} / ${room.height}` }
+          : null),
+        // Gesty na planie obsługuje canvas (przeciąganie, zoom dwoma palcami).
+        // Bez tego przeglądarka telefonu przewija / powiększa stronę równolegle
+        // i plan "ucieka". Podgląd bez przybliżenia przepuszcza przewijanie.
+        touchAction: editable || view.zoom > 1 ? 'none' : 'pan-x pan-y',
+      }}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onMouseLeave={() => setHover(null)}
@@ -354,10 +490,6 @@ export function SeatingCanvas({
           y={stageY}
           draggable={editable || view.zoom > 1}
           onWheel={handleWheel}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={() => {
-            pinchRef.current = null
-          }}
           onDragEnd={handleStageDragEnd}
           onMouseDown={handleStagePointerDown}
           onTouchStart={handleStagePointerDown}
@@ -386,6 +518,7 @@ export function SeatingCanvas({
                 rotation={landmark.rotation}
                 draggable={editable}
                 listening={editable}
+                onDragStart={() => dragOriginRef.current.set(landmark.id, { x: landmark.x, y: landmark.y })}
                 onMouseDown={() => onSelect?.(landmark.id)}
                 onTap={() => onSelect?.(landmark.id)}
                 onDragEnd={(event) => {
@@ -447,7 +580,10 @@ export function SeatingCanvas({
                   y={table.y}
                   rotation={table.rotation}
                   draggable={editable}
-                  onDragStart={() => setHover(null)}
+                  onDragStart={(event) => {
+                    setHover(null)
+                    if (event.target.id() === table.id) dragOriginRef.current.set(table.id, { x: table.x, y: table.y })
+                  }}
                   onDragEnd={(event) => {
                     if (event.target.id() !== table.id) return
                     onTableChange?.(table.id, {
@@ -585,6 +721,8 @@ export function SeatingCanvas({
                 keepRatio={false}
                 rotationSnaps={Array.from({ length: 24 }, (_, index) => index * 15)}
                 rotationSnapTolerance={4}
+                anchorSize={coarsePointer ? 20 : 10}
+                rotateAnchorOffset={coarsePointer ? 40 : 30}
                 enabledAnchors={
                   selectedIsLandmark
                     ? ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'middle-left', 'middle-right', 'top-center', 'bottom-center']
@@ -611,17 +749,44 @@ export function SeatingCanvas({
       )}
       </div>
 
-      <div className="absolute right-2 bottom-2 flex flex-col gap-1">
-        <Button type="button" size="icon" variant="outline" className="size-8 bg-background/90" aria-label="Przybliż plan" onClick={() => zoomBy(1.4)}>
+      <div
+        className={cn(
+          'absolute right-2 flex flex-col gap-1',
+          controlsAt === 'top' ? 'top-2' : 'bottom-2',
+          fullscreen && 'right-[max(0.5rem,env(safe-area-inset-right))] gap-2',
+          fullscreen &&
+            (controlsAt === 'top'
+              ? 'top-[calc(max(0.5rem,env(safe-area-inset-top))+4.25rem)]'
+              : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
+        )}
+      >
+        <Button
+          ref={fullscreenButtonRef}
+          type="button"
+          size="icon"
+          variant="outline"
+          className={cn('size-8 bg-background/90', fullscreen && 'size-10')}
+          aria-label={fullscreen ? 'Zamknij pełny ekran' : 'Pokaż plan na pełnym ekranie'}
+          aria-pressed={fullscreen}
+          title={fullscreen ? 'Zamknij pełny ekran (Esc)' : 'Pełny ekran'}
+          onClick={toggleFullscreen}
+        >
+          {fullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+        </Button>
+        <Button type="button" size="icon" variant="outline" className={cn('size-8 bg-background/90', fullscreen && 'size-10')} aria-label="Przybliż plan" onClick={() => zoomBy(1.4)}>
           <Plus className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="outline" className="size-8 bg-background/90" aria-label="Oddal plan" onClick={() => zoomBy(1 / 1.4)}>
+        <Button type="button" size="icon" variant="outline" className={cn('size-8 bg-background/90', fullscreen && 'size-10')} aria-label="Oddal plan" onClick={() => zoomBy(1 / 1.4)}>
           <Minus className="size-4" />
         </Button>
-        <Button type="button" size="icon" variant="outline" className="size-8 bg-background/90" aria-label="Pokaż całą salę" onClick={resetView}>
-          <Maximize2 className="size-4" />
+        <Button type="button" size="icon" variant="outline" className={cn('size-8 bg-background/90', fullscreen && 'size-10')} aria-label="Pokaż całą salę" title="Pokaż całą salę" onClick={resetView}>
+          <Scan className="size-4" />
         </Button>
       </div>
+
+      {overlay?.({ fullscreen })}
     </div>
   )
+
+  return fullscreen ? createPortal(content, document.body) : content
 }

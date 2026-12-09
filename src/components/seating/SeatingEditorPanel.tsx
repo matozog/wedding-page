@@ -1,4 +1,21 @@
-import { AlertTriangle, Eye, EyeOff, Loader2, Maximize, RefreshCw, Save, Undo2, UserMinus, UserPen } from 'lucide-react'
+import {
+  AlertTriangle,
+  Armchair,
+  Eye,
+  EyeOff,
+  Loader2,
+  Maximize,
+  RefreshCw,
+  RotateCw,
+  Save,
+  Settings2,
+  SlidersHorizontal,
+  Undo2,
+  UserMinus,
+  UserPen,
+  Users,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AttendanceBadge } from '@/components/guests/AttendanceBadge'
 import { GuestEditSheet } from '@/components/guests/GuestEditSheet'
@@ -8,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorMessage } from '@/components/ui/ErrorMessage'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { isNewId, useSeatingEditor } from '@/hooks/useSeatingEditor'
@@ -15,14 +33,17 @@ import { useThemeColors } from '@/hooks/useThemeColors'
 import { getErrorCode } from '@/lib/eventApi'
 import { ATTENDANCE_COLORS, NEUTRAL_SEAT_COLOR, paletteColor } from '@/lib/seatingColors'
 import { neighbourSeats } from '@/lib/seatingGeometry'
-import type { UnseatedGuest } from '@/lib/seatingApi'
+import type { SeatPlacement, UnseatedGuest } from '@/lib/seatingApi'
+import { groupSeatOrder } from '@/lib/seatingGroupPlacement'
 import { countPl } from '@/lib/plural'
+import { cn } from '@/lib/utils'
 import {
   ATTENDANCE_LABELS,
   ATTENDANCE_OPTIONS,
   buildInviterOptions,
   guestDisplayName,
   guestInviterValue,
+  keepPairsTogether,
 } from '@/types/guest'
 import { SHAPE_OPTIONS, seatKey, type SeatedGuest, type SeatingShape } from '@/types/seating'
 import { LandmarkSettingsForm } from './LandmarkSettingsForm'
@@ -33,6 +54,10 @@ import { SeatingGuestList } from './SeatingGuestList'
 import { TableSettingsForm } from './TableSettingsForm'
 
 type ColorMode = 'group' | 'attendance' | 'inviter'
+
+// Arkusze widoku na telefon (i pełnego ekranu): lista gości, opcje planu,
+// ustawienia zaznaczonego stołu / elementu.
+type OpenSheet = 'guests' | 'more' | 'settings'
 
 const LANDMARK_PRESETS: readonly { label: string; width: number; height: number }[] = [
   { label: 'Parkiet', width: 600, height: 400 },
@@ -65,6 +90,17 @@ type PendingPairMove = {
   messages: string[]
 }
 
+// Grupa sadzana przy stole, przy którym brakuje miejsc dla wszystkich.
+type PendingGroupSeat = {
+  groupName: string
+  tableName: string
+  placements: SeatPlacement[]
+  left: SeatedGuest[]
+}
+
+const collator = new Intl.Collator('pl', { sensitivity: 'base' })
+const AGE_ORDER = { ADULT: 0, CHILD: 1, INFANT: 2 } as const
+
 const normalizeAngle =(value: number) => (((value % 360) + 360) % 360) % 360
 
 type SeatingEditorPanelProps = {
@@ -89,7 +125,9 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
     updateLandmark,
   } = editor
   const colors = useThemeColors()
-  const isDesktop = useMediaQuery('(min-width: 1024px)')
+  // Tablet i większe ekrany - widok z panelem bocznym; telefon - plan z
+  // paskiem akcji i arkuszami.
+  const isDesktop = useMediaQuery('(min-width: 768px)')
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedSeat, setSelectedSeat] = useState<{ tableId: string; seatNumber: number } | null>(null)
@@ -101,6 +139,13 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
   // Posadzenie gościa sadza obok jego parę (osobę towarzyszącą / gościa,
   // któremu towarzyszy), jeśli ta nie ma jeszcze miejsca.
   const [seatPairs, setSeatPairs] = useState(true)
+  // Gość wybrany z listy bez wskazanego krzesła - następne stuknięcie
+  // krzesła go sadza (zamiast przeciągania, którego nie ma na dotyku).
+  const [placingGuestId, setPlacingGuestId] = useState<string | null>(null)
+  // Grupa (rodzina) czekająca na stuknięcie krzesła - siada od niego obok siebie.
+  const [placingGroupId, setPlacingGroupId] = useState<string | null>(null)
+  const [pendingGroupSeat, setPendingGroupSeat] = useState<PendingGroupSeat | null>(null)
+  const [openSheet, setOpenSheet] = useState<OpenSheet | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -236,6 +281,29 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
       : null
   const seatOccupant = activeSeat ? (guestBySeat.get(seatKey(activeSeat.tableId, activeSeat.seatNumber)) ?? null) : null
   const editedGuest = guests.find((guest) => guest.id === editedGuestId) ?? null
+  const placingGuest = guests.find((guest) => guest.id === placingGuestId) ?? null
+  // Osoby z grupy do posadzenia: bez miejsca, bez tych, które odmówiły.
+  // Dorośli przed dziećmi, pary obok siebie.
+  const groupMembersToSeat = (groupId: string) =>
+    keepPairsTogether(
+      guests
+        .filter((guest) => guest.group_id === groupId && !guest.table_id && guest.attendance !== 'DECLINED')
+        .sort(
+          (a, b) =>
+            AGE_ORDER[a.age_group] - AGE_ORDER[b.age_group] || collator.compare(guestDisplayName(a), guestDisplayName(b))
+        )
+    )
+  const placingGroup = groups.find((group) => group.id === placingGroupId) ?? null
+  const placingLabel = placingGuest
+    ? guestDisplayName(placingGuest)
+    : placingGroup
+      ? `${placingGroup.name} (${countPl(groupMembersToSeat(placingGroup.id).length, 'osoba', 'osoby', 'osób')})`
+      : null
+  const cancelPlacing = () => {
+    setPlacingGuestId(null)
+    setPlacingGroupId(null)
+  }
+  const unseatedCount = guests.filter((guest) => !guest.table_id).length
   const seatedCountAt = (tableId: string) => guests.filter((guest) => guest.table_id === tableId).length
   const seatedTotal = guests.filter((guest) => guest.table_id).length
   const capacityTotal = draft.tables.reduce((sum, table) => sum + table.capacity, 0)
@@ -333,8 +401,82 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
     if (id) setSelectedSeat(null)
   }
 
+  const commitGroupSeat = async ({ groupName, tableName, placements, left }: PendingGroupSeat) => {
+    setActionError(null)
+    setNotice(null)
+    try {
+      await editor.assignMany(placements)
+      setNotice(
+        [
+          `${groupName}: ${countPl(placements.length, 'osoba siada', 'osoby siadają', 'osób siada')} przy stole „${tableName}”.`,
+          left.length > 0 && `Bez miejsca zostaje: ${left.map(guestDisplayName).join(', ')}.`,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      )
+    } catch (err) {
+      console.error(err)
+      setActionError(
+        getErrorCode(err) === 'PT409'
+          ? 'Ktoś w międzyczasie zajął któreś z tych miejsc. Odświeżyliśmy listę gości - spróbuj ponownie.'
+          : 'Nie udało się posadzić grupy. Odświeżyliśmy listę gości.'
+      )
+    }
+  }
+
+  // Grupa od wskazanego krzesła - kolejne wolne miejsca obok siebie.
+  const placeGroup = (groupId: string, tableId: string, seatNumber: number) => {
+    setPlacingGroupId(null)
+    const table = tablesById.get(tableId)
+    const group = groupsById.get(groupId)
+    if (!table || !group) return
+    const members = groupMembersToSeat(groupId)
+    if (members.length === 0) return
+    const occupied = new Set(
+      guests.flatMap((guest) => (guest.table_id === tableId && guest.seat_number ? [guest.seat_number] : []))
+    )
+    const seats = groupSeatOrder(table, seatNumber, occupied, members.length)
+    if (seats.length === 0) {
+      setNotice(null)
+      setActionError(`Przy stole „${table.name}” nie ma wolnych miejsc.`)
+      return
+    }
+    const pending: PendingGroupSeat = {
+      groupName: group.name,
+      tableName: table.name,
+      placements: seats.map((number, index) => ({ guestId: members[index].id, tableId, seatNumber: number })),
+      left: members.slice(seats.length),
+    }
+    if (pending.left.length > 0) setPendingGroupSeat(pending)
+    else void commitGroupSeat(pending)
+  }
+
+  const handleSeatGroup = (groupId: string) => {
+    setActionError(null)
+    setOpenSheet(null)
+    setPlacingGuestId(null)
+    setSelectedId(null)
+    // Wybrane krzesło - grupa siada od razu, od niego.
+    if (activeSeat) {
+      setSelectedSeat(null)
+      placeGroup(groupId, activeSeat.tableId, activeSeat.seatNumber)
+      return
+    }
+    setPlacingGroupId(groupId)
+  }
+
   const handleSeatClick = (tableId: string, seatNumber: number) => {
     setSelectedId(null)
+    if (placingGroupId) {
+      placeGroup(placingGroupId, tableId, seatNumber)
+      return
+    }
+    if (placingGuestId) {
+      const guestId = placingGuestId
+      setPlacingGuestId(null)
+      void runAssign(guestId, tableId, seatNumber)
+      return
+    }
     setSelectedSeat({ tableId, seatNumber })
   }
 
@@ -345,23 +487,39 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
       void runAssign(guest.id, activeSeat.tableId, activeSeat.seatNumber).then((ok) => {
         if (ok) setSelectedSeat(null)
       })
+      setOpenSheet(null)
       return
     }
     if (guest.table_id && guest.seat_number) {
+      setPlacingGuestId(null)
       setSelectedSeat({ tableId: guest.table_id, seatNumber: guest.seat_number })
       setFocus({ tableId: guest.table_id, seatNumber: guest.seat_number, nonce: Date.now() })
+      setOpenSheet(null)
+      return
     }
+    // Gość bez miejsca - czeka na stuknięcie krzesła.
+    setSelectedId(null)
+    setPlacingGroupId(null)
+    setPlacingGuestId(guest.id)
+    setOpenSheet(null)
+  }
+
+  const handleDiscard = () => {
+    editor.discard()
+    setLayoutConflict(false)
   }
 
   const handleAddTable = (shape: SeatingShape) => {
     const id = editor.addTable(shape)
     handleSelect(id)
+    setOpenSheet(null)
   }
 
   const handleAddLandmark = (index: number) => {
     const preset = LANDMARK_PRESETS[index]
     if (!preset) return
     handleSelect(editor.addLandmark(preset.label, preset.width, preset.height))
+    setOpenSheet(null)
   }
 
   const showConflict = () => {
@@ -463,26 +621,308 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
     )
   }
 
+  const colorLegend =
+    colorMode === 'attendance' ? (
+      <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+        {ATTENDANCE_OPTIONS.map((option) => (
+          <span key={option.value} className="inline-flex items-center gap-1">
+            <span className="size-2.5 rounded-full" style={{ background: ATTENDANCE_COLORS[option.value] }} aria-hidden="true" />
+            {option.label}
+          </span>
+        ))}
+      </span>
+    ) : (
+      <>Kolor krzesła = {colorMode === 'group' ? 'grupa' : 'osoba zapraszająca'}, kropka = obecność. </>
+    )
+
+  const colorModeSelect = (className: string) => (
+    <NativeSelect
+      aria-label="Koloruj krzesła według"
+      className={className}
+      value={colorMode}
+      onChange={(event) => setColorMode(event.target.value as ColorMode)}
+    >
+      <option value="group">Kolor: grupa</option>
+      <option value="attendance">Kolor: obecność</option>
+      <option value="inviter">Kolor: od kogo</option>
+    </NativeSelect>
+  )
+
+  const landmarkSelect = (className: string) => (
+    <NativeSelect
+      aria-label="Dodaj element tła"
+      className={className}
+      value=""
+      onChange={(event) => handleAddLandmark(Number(event.target.value))}
+    >
+      <option value="" disabled>
+        Dodaj element tła…
+      </option>
+      {LANDMARK_PRESETS.map((preset, index) => (
+        <option key={preset.label} value={index}>
+          {preset.label}
+        </option>
+      ))}
+    </NativeSelect>
+  )
+
+  const seatPairsSwitch = (
+    <div className="flex flex-col gap-1">
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={seatPairs} onCheckedChange={setSeatPairs} aria-describedby="seat-pairs-hint" />
+        Sadzaj pary razem
+      </label>
+      <p id="seat-pairs-hint" className="text-xs text-muted-foreground">
+        Osoba towarzysząca bez miejsca siada obok posadzonego gościa (i odwrotnie).
+      </p>
+    </div>
+  )
+
+  const backupControls = (
+    <SeatingBackupControls
+      eventId={eventId}
+      eventName={eventName}
+      dirty={dirty}
+      guests={guests}
+      onImported={() => {
+        setSelectedId(null)
+        setSelectedSeat(null)
+        setOpenSheet(null)
+        return editor.reload()
+      }}
+      onError={setActionError}
+      onNotice={setNotice}
+    />
+  )
+
+  const tableSettings = selectedTable && (
+    <>
+      <TableSettingsForm
+        key={`${selectedTable.id}|${selectedTable.name}|${selectedTable.shape}|${selectedTable.capacity}|${JSON.stringify(selectedTable.seat_config)}`}
+        table={selectedTable}
+        otherNames={new Set(draft.tables.filter((table) => table.id !== selectedTable.id).map((table) => table.name))}
+        seatedCount={seatedCountAt(selectedTable.id)}
+        onApply={(patch) => updateTable(selectedTable.id, patch)}
+        onRotate={() => updateTable(selectedTable.id, { rotation: normalizeAngle(selectedTable.rotation + 90) })}
+        onDelete={() => {
+          editor.removeTable(selectedTable.id)
+          setSelectedId(null)
+          setOpenSheet(null)
+        }}
+      />
+      {inactiveTables.has(selectedTable.id) && (
+        <p className="mt-3 text-xs text-muted-foreground">Zapisz układ, aby usadzać gości przy tym stole.</p>
+      )}
+    </>
+  )
+
+  const landmarkSettings = selectedLandmark && (
+    <LandmarkSettingsForm
+      key={`${selectedLandmark.id}|${selectedLandmark.width}|${selectedLandmark.height}|${selectedLandmark.label}`}
+      landmark={selectedLandmark}
+      onApply={(patch) => updateLandmark(selectedLandmark.id, patch)}
+      onRotate={() => updateLandmark(selectedLandmark.id, { rotation: normalizeAngle(selectedLandmark.rotation + 90) })}
+      onDelete={() => {
+        editor.removeLandmark(selectedLandmark.id)
+        setSelectedId(null)
+        setOpenSheet(null)
+      }}
+    />
+  )
+
+  const saveButton = (
+    <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave(overwrite)}>
+      {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+      Zapisz{isDesktop ? ' układ' : ''}
+    </Button>
+  )
+
+  // compact - sama ikona (wąski pasek na telefonie).
+  const dirtyBadge = (compact: boolean) =>
+    dirty && (
+      <span
+        role="status"
+        title="Niezapisane zmiany"
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 font-medium text-amber-900',
+          compact ? 'size-9 justify-center' : 'px-2.5 py-1.5 text-sm'
+        )}
+      >
+        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+        <span className={cn(compact && 'sr-only')}>Niezapisane zmiany</span>
+      </span>
+    )
+
+  // Pasek akcji na telefonie (pod planem) i na pełnym ekranie (nad planem).
+  const actionBar = (
+    <div className="flex items-center gap-2">
+      <Button type="button" size="sm" variant="outline" onClick={() => setOpenSheet('guests')}>
+        <Users className="size-4" />
+        Goście
+        {unseatedCount > 0 && (
+          <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${unseatedCount} bez miejsca`}>
+            {unseatedCount}
+          </span>
+        )}
+      </Button>
+      <Button type="button" size="icon" variant="outline" className="size-9" aria-label="Opcje planu" onClick={() => setOpenSheet('more')}>
+        <SlidersHorizontal className="size-4" />
+      </Button>
+      <div className="ml-auto flex items-center gap-1.5">
+        {dirtyBadge(true)}
+        <Button type="button" size="icon" variant="ghost" className="size-9" aria-label="Odrzuć zmiany" disabled={!dirty || saving} onClick={handleDiscard}>
+          <Undo2 className="size-4" />
+        </Button>
+        {saveButton}
+      </div>
+    </div>
+  )
+
+  const hasMessages = Boolean(actionError || layoutConflict || notice)
+  const messages = (
+    <>
+      {actionError && <ErrorMessage message={actionError} />}
+      {layoutConflict && (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:flex-row sm:items-center"
+        >
+          <p className="flex flex-1 gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>
+              Ktoś zapisał plan sali po tym, jak go wczytano. Twoje zmiany nie zostały zapisane. Wczytaj aktualny plan
+              (Twoje niezapisane zmiany przepadną) albo nadpisz zmiany drugiej osoby swoją wersją.
+            </span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void loadCurrentLayout()}>
+              <RefreshCw className="size-4" />
+              Wczytaj aktualny
+            </Button>
+            <Button type="button" size="sm" variant="destructive" disabled={saving} onClick={() => void handleSave(true)}>
+              <Save className="size-4" />
+              Nadpisz
+            </Button>
+          </div>
+        </div>
+      )}
+      <p className="text-sm text-foreground empty:hidden" aria-live="polite">
+        {notice}
+      </p>
+    </>
+  )
+
+  // Pasek zaznaczenia na planie (telefon i pełny ekran) - zamiast panelu bocznego.
+  const selectionBar = (placingLabel || selectedTable || selectedLandmark || activeSeat) && (
+    <div
+      className={cn(
+        'absolute bottom-2 left-2 flex flex-col gap-2 rounded-lg border bg-background/95 p-2 text-sm shadow-md',
+        // telefon: przyciski planu są u góry, pasek zaznaczenia na całą szerokość
+        isDesktop ? 'right-14' : 'right-2'
+      )}
+    >
+      {placingLabel ? (
+        <div className="flex items-center gap-2">
+          <Armchair className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <p className="min-w-0 flex-1" role="status">
+            Stuknij krzesło dla: <span className="font-medium">{placingLabel}</span>
+          </p>
+          <Button type="button" size="sm" variant="ghost" onClick={cancelPlacing}>
+            Anuluj
+          </Button>
+        </div>
+      ) : selectedTable || selectedLandmark ? (
+        <div className="flex items-center gap-1.5">
+          <p className="min-w-0 flex-1 truncate font-medium">
+            {selectedTable ? `Stół: ${selectedTable.name}` : `Element: ${selectedLandmark?.label}`}
+          </p>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            className="size-9"
+            aria-label="Ustawienia"
+            title="Ustawienia"
+            onClick={() => setOpenSheet('settings')}
+          >
+            <Settings2 className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            className="size-9"
+            aria-label="Obróć o 90°"
+            onClick={() => {
+              if (selectedTable) updateTable(selectedTable.id, { rotation: normalizeAngle(selectedTable.rotation + 90) })
+              else if (selectedLandmark)
+                updateLandmark(selectedLandmark.id, { rotation: normalizeAngle(selectedLandmark.rotation + 90) })
+            }}
+          >
+            <RotateCw className="size-4" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="size-9" aria-label="Odznacz" onClick={() => setSelectedId(null)}>
+            <X className="size-4" />
+          </Button>
+        </div>
+      ) : activeSeat ? (
+        <>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate">
+              <span className="font-medium">
+                {tableNames.get(activeSeat.tableId)} · miejsce {activeSeat.seatNumber}
+              </span>
+              {' - '}
+              {seatOccupant ? guestDisplayName(seatOccupant) : 'wolne'}
+            </p>
+            <Button type="button" size="icon" variant="ghost" className="size-9" aria-label="Zamknij" onClick={() => setSelectedSeat(null)}>
+              <X className="size-4" />
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Button type="button" size="sm" variant={seatOccupant ? 'outline' : 'default'} onClick={() => setOpenSheet('guests')}>
+              <Users className="size-4" />
+              {seatOccupant ? 'Zamień' : 'Posadź gościa'}
+            </Button>
+            {seatOccupant && (
+              <>
+                <Button type="button" size="sm" variant="outline" onClick={() => void runAssign(seatOccupant.id, null, null)}>
+                  <UserMinus className="size-4" />
+                  Zwolnij
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setEditedGuestId(seatOccupant.id)}>
+                  <UserPen className="size-4" />
+                  Dane
+                </Button>
+              </>
+            )}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+
   const canvas = (
     <SeatingCanvas
       room={draft.room}
       tables={draft.tables}
       landmarks={draft.landmarks}
       seatVisual={seatVisual}
-      selectedId={isDesktop ? selectedId : null}
+      selectedId={selectedId}
       selectedSeat={activeSeat ? seatKey(activeSeat.tableId, activeSeat.seatNumber) : null}
-      inactiveTables={isDesktop ? inactiveTables : undefined}
-      editable={isDesktop}
-      fit={isDesktop ? 'contain' : 'width'}
+      inactiveTables={inactiveTables}
+      editable
+      fit="contain"
+      controlsAt={isDesktop ? 'bottom' : 'top'}
       wheelZoom={isDesktop}
-      showGrid={isDesktop}
+      showGrid
       focus={focus}
       ariaLabel={`Plan sali: ${countPl(draft.tables.length, 'stół', 'stoły', 'stołów')}, ${seatedTotal} z ${capacityTotal} miejsc zajętych`}
-      className={isDesktop ? 'min-h-0 flex-1' : undefined}
+      className={isDesktop ? 'min-h-0 flex-1' : 'h-[62svh] min-h-80'}
       onSelect={handleSelect}
       onTableChange={updateTable}
       onLandmarkChange={updateLandmark}
-      onSeatClick={isDesktop ? handleSeatClick : undefined}
+      onSeatClick={handleSeatClick}
       onGuestDrop={(guestId, tableId, seatNumber) => void runAssign(guestId, tableId, seatNumber)}
       onInactiveTableDrop={(tableId) => {
         setNotice(null)
@@ -490,13 +930,42 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
           `${tableNames.get(tableId) ?? 'Ten stół'} nie jest jeszcze zapisany. Kliknij „Zapisz układ”, aby usadzać przy nim gości.`
         )
       }}
+      overlay={({ fullscreen }) => (
+        <>
+          {fullscreen && (
+            <div className="absolute inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] flex flex-col gap-2">
+              <div className="rounded-lg border bg-background/95 p-2 shadow-md">{actionBar}</div>
+              {hasMessages && (
+                <div
+                  className={cn(
+                    'flex max-h-[30svh] flex-col gap-2 overflow-y-auto rounded-lg border bg-background/95 p-2 shadow-md',
+                    !isDesktop && 'mr-12'
+                  )}
+                >
+                  {messages}
+                </div>
+              )}
+            </div>
+          )}
+          {(!isDesktop || fullscreen) && selectionBar}
+        </>
+      )}
     />
   )
+
+  const sheetSide = isDesktop ? 'right' : 'bottom'
+  // Telefon: fokus na arkuszu, nie na pierwszym polu - bez wysuwania
+  // klawiatury przy każdym otwarciu.
+  const sheetAutoFocus = (event: Event) => {
+    if (isDesktop) return
+    event.preventDefault()
+    if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+  }
 
   return (
     <InviterOptionsContext value={inviterOptions}>
       <CompanionsContext value={companions}>
-        <section aria-labelledby="seating-title" className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
+        <section aria-labelledby="seating-title" className="flex flex-col gap-3 md:min-h-0 md:flex-1">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 id="seating-title" className="font-serif text-3xl leading-tight text-foreground">
               Plan sali
@@ -530,10 +999,15 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
 
           {!isDesktop ? (
             <>
-              <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                Edycja planu jest dostępna na większym ekranie. Tutaj możesz go tylko obejrzeć.
-              </p>
+              {messages}
               {canvas}
+              <p className="text-xs text-muted-foreground">
+                {colorLegend} Stuknij stół, aby go zaznaczyć, i przeciągnij, aby przesunąć. Stuknij krzesło, aby kogoś
+                posadzić. Dwa palce przybliżają plan, a przycisk w rogu otwiera go na pełnym ekranie.
+              </p>
+              <div className="sticky bottom-0 z-10 -mx-4 border-t bg-background/95 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6">
+                {actionBar}
+              </div>
             </>
           ) : (
             <>
@@ -544,161 +1018,58 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
                     {option.label}
                   </Button>
                 ))}
-                <NativeSelect
-                  aria-label="Dodaj element tła"
-                  className="h-9 w-44"
-                  value=""
-                  onChange={(event) => handleAddLandmark(Number(event.target.value))}
-                >
-                  <option value="" disabled>
-                    Dodaj element tła…
-                  </option>
-                  {LANDMARK_PRESETS.map((preset, index) => (
-                    <option key={preset.label} value={index}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                {landmarkSelect('h-9 w-44')}
                 <Button type="button" size="sm" variant="ghost" onClick={() => setRoomDialog(true)}>
                   <Maximize className="size-4" />
                   Sala {draft.room.width / 100}×{draft.room.height / 100} m
                 </Button>
-                <SeatingBackupControls
-                  eventId={eventId}
-                  eventName={eventName}
-                  dirty={dirty}
-                  guests={guests}
-                  onImported={() => {
-                    setSelectedId(null)
-                    setSelectedSeat(null)
-                    return editor.reload()
-                  }}
-                  onError={setActionError}
-                  onNotice={setNotice}
-                />
+                {backupControls}
 
                 <div className="ml-auto flex items-center gap-2">
-                  <NativeSelect
-                    aria-label="Koloruj krzesła według"
-                    className="h-9 w-48"
-                    value={colorMode}
-                    onChange={(event) => setColorMode(event.target.value as ColorMode)}
-                  >
-                    <option value="group">Kolor: grupa</option>
-                    <option value="attendance">Kolor: obecność</option>
-                    <option value="inviter">Kolor: od kogo</option>
-                  </NativeSelect>
-                  {dirty && (
-                    <span
-                      role="status"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-sm font-medium text-amber-900"
-                    >
-                      <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                      Niezapisane zmiany
-                    </span>
-                  )}
-                  <Button type="button" size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => {
-                      editor.discard()
-                      setLayoutConflict(false)
-                    }}>
+                  {colorModeSelect('h-9 w-48')}
+                  {dirtyBadge(false)}
+                  <Button type="button" size="sm" variant="ghost" disabled={!dirty || saving} onClick={handleDiscard}>
                     <Undo2 className="size-4" />
                     Odrzuć
                   </Button>
-                  <Button type="button" size="sm" disabled={!dirty || saving} onClick={() => void handleSave(overwrite)}>
-                    {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    Zapisz układ
-                  </Button>
+                  {saveButton}
                 </div>
               </div>
 
-              {actionError && <ErrorMessage message={actionError} />}
-              {layoutConflict && (
-                <div
-                  role="alert"
-                  className="flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:flex-row sm:items-center"
-                >
-                  <p className="flex flex-1 gap-2">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      Ktoś zapisał plan sali po tym, jak go wczytano. Twoje zmiany nie zostały zapisane. Wczytaj
-                      aktualny plan (Twoje niezapisane zmiany przepadną) albo nadpisz zmiany drugiej osoby swoją wersją.
-                    </span>
-                  </p>
-                  <div className="flex shrink-0 gap-2">
-                    <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void loadCurrentLayout()}>
-                      <RefreshCw className="size-4" />
-                      Wczytaj aktualny
-                    </Button>
-                    <Button type="button" size="sm" variant="destructive" disabled={saving} onClick={() => void handleSave(true)}>
-                      <Save className="size-4" />
-                      Nadpisz
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <p className="text-sm text-foreground empty:hidden" aria-live="polite">
-                {notice}
-              </p>
+              {messages}
 
-              <div className="grid min-h-[560px] flex-1 grid-cols-[minmax(0,1fr)_22rem] gap-3 lg:min-h-0">
+              <div className="grid min-h-[560px] flex-1 grid-cols-[minmax(0,1fr)_18rem] gap-3 md:min-h-0 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="flex min-h-0 flex-col gap-2">
                   {canvas}
                   <p className="text-xs text-muted-foreground">
-                    {colorMode === 'attendance' ? (
-                      <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
-                        {ATTENDANCE_OPTIONS.map((option) => (
-                          <span key={option.value} className="inline-flex items-center gap-1">
-                            <span className="size-2.5 rounded-full" style={{ background: ATTENDANCE_COLORS[option.value] }} aria-hidden="true" />
-                            {option.label}
-                          </span>
-                        ))}
-                      </span>
-                    ) : (
-                      <>
-                        Kolor krzesła = {colorMode === 'group' ? 'grupa' : 'osoba zapraszająca'}, kropka = obecność.{' '}
-                      </>
-                    )}{' '}
-                    Przeciągaj stoły, obracaj uchwytem albo klawiszem R, strzałki przesuwają zaznaczony element. Kółko myszy
-                    przybliża plan.
+                    {colorLegend} Przeciągaj stoły, obracaj uchwytem albo klawiszem R, strzałki przesuwają zaznaczony
+                    element. Kółko myszy przybliża plan.
                   </p>
                 </div>
 
                 <aside className="flex min-h-0 flex-col gap-3 rounded-xl border bg-card p-3" aria-label="Ustawienia planu">
-                  {selectedTable ? (
+                  {placingLabel ? (
+                    <div className="flex flex-col gap-2 rounded-md bg-primary/10 p-2 text-sm" role="status">
+                      <p>
+                        Kliknij krzesło dla: <span className="font-medium">{placingLabel}</span>
+                        {placingGroup && ' - grupa usiądzie obok siebie od tego miejsca.'}
+                      </p>
+                      <Button type="button" size="sm" variant="ghost" className="self-start" onClick={cancelPlacing}>
+                        Anuluj
+                      </Button>
+                    </div>
+                  ) : selectedTable ? (
                     <div>
                       <h2 className="mb-3 font-medium text-foreground">
                         Stół: {selectedTable.name}
                         {isNewId(selectedTable.id) && <span className="ml-2 text-xs font-normal text-muted-foreground">(nowy)</span>}
                       </h2>
-                      <TableSettingsForm
-                        key={`${selectedTable.id}|${selectedTable.name}|${selectedTable.shape}|${selectedTable.capacity}|${JSON.stringify(selectedTable.seat_config)}`}
-                        table={selectedTable}
-                        otherNames={new Set(draft.tables.filter((table) => table.id !== selectedTable.id).map((table) => table.name))}
-                        seatedCount={seatedCountAt(selectedTable.id)}
-                        onApply={(patch) => updateTable(selectedTable.id, patch)}
-                        onRotate={() => updateTable(selectedTable.id, { rotation: normalizeAngle(selectedTable.rotation + 90) })}
-                        onDelete={() => {
-                          editor.removeTable(selectedTable.id)
-                          setSelectedId(null)
-                        }}
-                      />
-                      {inactiveTables.has(selectedTable.id) && (
-                        <p className="mt-3 text-xs text-muted-foreground">Zapisz układ, aby usadzać gości przy tym stole.</p>
-                      )}
+                      {tableSettings}
                     </div>
                   ) : selectedLandmark ? (
                     <div>
                       <h2 className="mb-3 font-medium text-foreground">Element: {selectedLandmark.label}</h2>
-                      <LandmarkSettingsForm
-                        key={`${selectedLandmark.id}|${selectedLandmark.width}|${selectedLandmark.height}|${selectedLandmark.label}`}
-                        landmark={selectedLandmark}
-                        onApply={(patch) => updateLandmark(selectedLandmark.id, patch)}
-                        onRotate={() => updateLandmark(selectedLandmark.id, { rotation: normalizeAngle(selectedLandmark.rotation + 90) })}
-                        onDelete={() => {
-                          editor.removeLandmark(selectedLandmark.id)
-                          setSelectedId(null)
-                        }}
-                      />
+                      {landmarkSettings}
                     </div>
                   ) : activeSeat ? (
                     <div className="flex flex-col gap-2">
@@ -737,21 +1108,13 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       Zaznacz stół, aby zmienić jego ustawienia, albo kliknij krzesło, aby kogoś posadzić. Gości możesz też
-                      przeciągać z listy na krzesła.
+                      przeciągać z listy na krzesła albo kliknąć gościa, a potem krzesło.
                     </p>
                   )}
 
                   <div className="border-t" />
 
-                  <div className="flex flex-col gap-1">
-                    <label className="flex items-center gap-2 text-sm">
-                      <Switch checked={seatPairs} onCheckedChange={setSeatPairs} aria-describedby="seat-pairs-hint" />
-                      Sadzaj pary razem
-                    </label>
-                    <p id="seat-pairs-hint" className="text-xs text-muted-foreground">
-                      Osoba towarzysząca bez miejsca siada obok posadzonego gościa (i odwrotnie).
-                    </p>
-                  </div>
+                  {seatPairsSwitch}
 
                   <SeatingGuestList
                     guests={guests}
@@ -765,12 +1128,85 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
                     canDrag
                     onGuestClick={handleGuestClick}
                     onHighlightGroup={setHighlightedGroupId}
+                    onSeatGroup={handleSeatGroup}
                   />
                 </aside>
               </div>
             </>
           )}
         </section>
+
+        <Sheet open={openSheet === 'guests'} onOpenChange={(open) => !open && setOpenSheet(null)}>
+          <SheetContent side={sheetSide} closeLabel="Zamknij listę gości" onOpenAutoFocus={sheetAutoFocus} className={cn('pt-12', sheetSide === 'bottom' ? 'h-[85svh]' : 'w-[min(24rem,calc(100%-3rem))]')} aria-describedby={undefined}>
+            <SheetTitle className="sr-only">{activeSeat ? 'Posadź gościa' : 'Goście'}</SheetTitle>
+            <SeatingGuestList
+              guests={guests}
+              partnerOf={partnerOf}
+              pairsApart={pairsApart}
+              groups={groups}
+              tableNames={tableNames}
+              colorOf={colorOf}
+              highlightedGroupId={highlightedGroupId}
+              seatSelected={activeSeat !== null}
+              canDrag={false}
+              onGuestClick={handleGuestClick}
+              onHighlightGroup={setHighlightedGroupId}
+                    onSeatGroup={handleSeatGroup}
+            />
+          </SheetContent>
+        </Sheet>
+
+        <Sheet open={openSheet === 'more'} onOpenChange={(open) => !open && setOpenSheet(null)}>
+          <SheetContent side={sheetSide} closeLabel="Zamknij opcje planu" className="gap-4 overflow-y-auto" onOpenAutoFocus={sheetAutoFocus}>
+            <SheetTitle>Opcje planu</SheetTitle>
+            <SheetDescription className="sr-only">Dodawanie stołów i elementów, wymiary sali, kolory i kopia zapasowa.</SheetDescription>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Dodaj stół</span>
+              <div className="flex flex-wrap gap-2">
+                {SHAPE_OPTIONS.map((option) => (
+                  <Button key={option.value} type="button" size="sm" variant="outline" onClick={() => handleAddTable(option.value)}>
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            {landmarkSelect('h-10 w-full')}
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start"
+              onClick={() => {
+                setOpenSheet(null)
+                setRoomDialog(true)
+              }}
+            >
+              <Maximize className="size-4" />
+              Wymiary sali: {draft.room.width / 100}×{draft.room.height / 100} m
+            </Button>
+            {colorModeSelect('h-10 w-full')}
+            <p className="text-xs text-muted-foreground">{colorLegend}</p>
+            {seatPairsSwitch}
+            <div className="flex flex-col gap-1 border-t pt-3">
+              <span className="text-sm font-medium">Kopia zapasowa</span>
+              <div className="flex flex-wrap gap-2">{backupControls}</div>
+            </div>
+          </SheetContent>
+        </Sheet>
+
+        <Sheet
+          open={openSheet === 'settings' && Boolean(selectedTable || selectedLandmark)}
+          onOpenChange={(open) => !open && setOpenSheet(null)}
+        >
+          <SheetContent side={sheetSide} closeLabel="Zamknij ustawienia" className="overflow-y-auto" aria-describedby={undefined} onOpenAutoFocus={sheetAutoFocus}>
+            <SheetTitle className="mb-3 pr-8 font-sans text-base font-medium">
+              {selectedTable ? `Stół: ${selectedTable.name}` : `Element: ${selectedLandmark?.label ?? ''}`}
+              {selectedTable && isNewId(selectedTable.id) && (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">(nowy)</span>
+              )}
+            </SheetTitle>
+            {selectedTable ? tableSettings : landmarkSettings}
+          </SheetContent>
+        </Sheet>
 
         {roomDialog && <RoomSizeDialog room={draft.room} onClose={() => setRoomDialog(false)} onApply={editor.setRoom} />}
 
@@ -795,6 +1231,27 @@ export function SeatingEditorPanel({ eventId, eventName, onDirtyChange }: Seatin
             }}
           />
         )}
+
+        <ConfirmDialog
+          open={pendingGroupSeat !== null}
+          title="Za mało wolnych miejsc"
+          description={
+            pendingGroupSeat
+              ? `${pendingGroupSeat.groupName} to ${countPl(pendingGroupSeat.placements.length + pendingGroupSeat.left.length, 'osoba', 'osoby', 'osób')}, a przy stole „${pendingGroupSeat.tableName}” wolnych miejsc jest ${pendingGroupSeat.placements.length}. Posadzić ${countPl(pendingGroupSeat.placements.length, 'osobę', 'osoby', 'osób')}, a resztę zostawić na liście?`
+              : ''
+          }
+          confirmLabel={`Posadź ${pendingGroupSeat?.placements.length ?? ''}`}
+          onOpenChange={(open) => !open && setPendingGroupSeat(null)}
+          onConfirm={async () => {
+            if (pendingGroupSeat) await commitGroupSeat(pendingGroupSeat)
+          }}
+        >
+          {pendingGroupSeat && (
+            <p className="mt-3 text-sm">
+              Bez miejsca zostanie: {pendingGroupSeat.left.map(guestDisplayName).join(', ')}
+            </p>
+          )}
+        </ConfirmDialog>
 
         <ConfirmDialog
           open={confirmCloseGuest}

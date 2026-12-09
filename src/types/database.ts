@@ -1391,6 +1391,7 @@ export type Database = {
         Args: { p_guest_id: string; p_seat_number?: number; p_table_id?: string };
         Returns: undefined;
       };
+      assign_seats: { Args: { p_event_id: string; p_seats: Json }; Returns: undefined };
       assign_shopping_item: { Args: { p_item_id: string }; Returns: undefined };
       blog_open: { Args: { p_event_id: string }; Returns: boolean };
       blog_reaction_summary: { Args: { p_comment_id: string; p_thread_id: string }; Returns: Json };

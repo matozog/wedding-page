@@ -20,8 +20,8 @@ type ManagementLayoutProps = {
   error: string | null
   breadcrumbs: readonly BreadcrumbItem[]
   // Na desktopie strona zajmuje dokładnie wysokość okna, a przewija się
-  // zawartość (np. tabela gości).
-  fillViewport?: boolean
+  // zawartość (np. tabela gości). 'md' - już od tabletu (plan sali).
+  fillViewport?: boolean | 'md'
   // Przycisk powrotu do strony wydarzenia - ukryty, gdy nie wybrano wydarzenia.
   showEventLink?: boolean
   // Przycisk listy wydarzeń dla super admina - ukryty na stronach panelu
@@ -54,7 +54,7 @@ export function ManagementLayout({
   }, [])
 
   return (
-    <div className={cn('flex min-h-svh flex-col bg-background', fillViewport && 'lg:h-svh')}>
+    <div className={cn('flex min-h-svh flex-col bg-background', fillViewport === 'md' ? 'md:h-svh' : fillViewport && 'lg:h-svh')}>
       <header className="border-b border-border/70 bg-background">
         <div className="mx-auto flex w-full max-w-[96rem] items-center gap-2 px-4 py-2 sm:px-6 lg:px-8">
           <nav aria-label="Ścieżka" className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ export function ManagementLayout({
       <main
         className={cn(
           'mx-auto flex w-full max-w-[96rem] flex-1 flex-col px-4 py-5 sm:px-6 lg:px-8',
-          fillViewport && 'lg:min-h-0 lg:py-4'
+          fillViewport === 'md' ? 'md:min-h-0 md:py-4' : fillViewport && 'lg:min-h-0 lg:py-4'
         )}
       >
         {canView ? (

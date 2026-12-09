@@ -23,15 +23,21 @@ SheetOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 const SheetContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { closeLabel?: string }
->(({ className, children, closeLabel = 'Zamknij menu', ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    closeLabel?: string
+    // 'bottom' - arkusz wysuwany od dołu (telefon).
+    side?: 'right' | 'bottom'
+  }
+>(({ className, children, closeLabel = 'Zamknij menu', side = 'right', ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed inset-y-0 right-0 z-50 flex h-full w-[min(20rem,calc(100%-3rem))] flex-col',
-        'border-l border-border/80 bg-background p-6 shadow-lg',
+        'bg-background p-6 shadow-lg',
+        side === 'bottom'
+          ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[85svh] w-full flex-col rounded-t-2xl border-t border-border/80 pb-[max(1.5rem,env(safe-area-inset-bottom))]'
+          : 'fixed inset-y-0 right-0 z-50 flex h-full w-[min(20rem,calc(100%-3rem))] flex-col border-l border-border/80',
         'focus:outline-none',
         className
       )}

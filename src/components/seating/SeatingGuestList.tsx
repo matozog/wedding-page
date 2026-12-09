@@ -1,4 +1,4 @@
-import { AlertTriangle, GripVertical, Link2, Search } from 'lucide-react'
+import { AlertTriangle, Armchair, GripVertical, Link2, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -25,6 +25,8 @@ type SeatingGuestListProps = {
   canDrag: boolean
   onGuestClick: (guest: SeatedGuest) => void
   onHighlightGroup: (groupId: string | null) => void
+  // Posadzenie całej grupy (osoby bez miejsca, bez tych, które odmówiły).
+  onSeatGroup?: (groupId: string) => void
 }
 
 const collator = new Intl.Collator('pl', { sensitivity: 'base' })
@@ -49,6 +51,7 @@ export function SeatingGuestList({
   canDrag,
   onGuestClick,
   onHighlightGroup,
+  onSeatGroup,
 }: SeatingGuestListProps) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('unseated')
@@ -88,6 +91,8 @@ export function SeatingGuestList({
           isGroup: key !== UNGROUPED,
           total: members.length,
           seated: members.filter((guest) => guest.table_id).length,
+          // do posadzenia całą grupą
+          toSeat: members.filter((guest) => !guest.table_id && guest.attendance !== 'DECLINED').length,
           // Grupa rozdzielona między stoły.
           split: key !== UNGROUPED && tables.size > 1,
           color: members[0] ? colorOf(members[0]) : null,
@@ -147,10 +152,11 @@ export function SeatingGuestList({
           <ul className="flex flex-col gap-3">
             {sections.map((section) => (
               <li key={section.key}>
+                <div className="flex items-center gap-1">
                 <button
                   type="button"
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     highlightedGroupId === section.key && 'bg-primary/10 text-foreground'
                   )}
                   aria-pressed={section.isGroup ? highlightedGroupId === section.key : undefined}
@@ -172,6 +178,19 @@ export function SeatingGuestList({
                     {section.seated}/{section.total}
                   </span>
                 </button>
+                {onSeatGroup && section.isGroup && section.toSeat > 0 && (
+                  <button
+                    type="button"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-foreground hover:border-primary/50 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`Posadź grupę: ${section.name} (${section.toSeat} bez miejsca)`}
+                    title="Posadź razem wszystkich bez miejsca"
+                    onClick={() => onSeatGroup(section.key)}
+                  >
+                    <Armchair className="size-3.5" aria-hidden="true" />
+                    Posadź {section.toSeat}
+                  </button>
+                )}
+                </div>
 
                 <ul className="mt-1 flex flex-col gap-1">
                   {section.guests.map((guest, index) => {

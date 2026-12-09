@@ -35,7 +35,7 @@ export function SeatingManagementScreen({
       canView={canView}
       error={error}
       breadcrumbs={[{ label: 'Zarządzanie', to: ROUTES.management }, { label: 'Plan sali' }]}
-      fillViewport
+      fillViewport="md"
       onLogout={() => (dirty ? setConfirmLogout(true) : onLogout())}
     >
       <SeatingEditorPanel eventId={eventId} eventName={eventName} onDirtyChange={setDirty} />

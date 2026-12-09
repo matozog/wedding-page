@@ -132,6 +132,25 @@ export const assignSeat = async (
   }
 }
 
+export type SeatPlacement = { guestId: string; tableId: string; seatNumber: number }
+
+// Kilka osób naraz (cała grupa) - w jednej transakcji, tylko wolne miejsca.
+// Miejsce zajęte w międzyczasie przez kogoś spoza listy - błąd PT409.
+export const assignSeats = async (eventId: string, placements: readonly SeatPlacement[]): Promise<void> => {
+  const { error } = await supabase.rpc('assign_seats', {
+    p_event_id: eventId,
+    p_seats: placements.map((item) => ({
+      guest_id: item.guestId,
+      table_id: item.tableId,
+      seat_number: item.seatNumber,
+    })),
+  })
+
+  if (error) {
+    throw error
+  }
+}
+
 export const setSeatingPublished = async (eventId: string, published: boolean): Promise<void> => {
   const { error } = await supabase.rpc('set_seating_published', {
     p_event_id: eventId,
